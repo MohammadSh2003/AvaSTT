@@ -1,0 +1,6 @@
+{
+  "name": "آوا",
+  "description": "اپلیکیشن متن‌باز و لوکال تبدیل گفتار به متن (فارسی، انگلیسی، چینی و ژاپنی) با الهام از طراحی Walkman سونی اریکسون",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

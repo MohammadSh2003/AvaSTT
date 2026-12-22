@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="walkman_bg">#FF050814</color>
+    <color name="walkman_surface">#FF0D1428</color>
+    <color name="walkman_blue">#FF38BDF8</color>
+    <color name="walkman_purple">#FF8B5CF6</color>
+    <color name="walkman_pink">#FFEC4899</color>
+</resources>

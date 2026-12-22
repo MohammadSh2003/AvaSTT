@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">آوا</string>
+    <string name="app_subtitle">تبدیل هوشمند و لوکال گفتار به متن</string>
+    <string name="nav_listen">ضبط</string>
+    <string name="nav_history">آرشیو</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="action_import_file">ورود فایل صوتی یا ویدیو</string>
+    <string name="action_import_hint">پشتیبانی از ویس تلگرام، MP3، WAV، OGG، M4A و ویدیو</string>
+    <string name="mic_tap_to_start">برای شروع ضبط لمس کنید</string>
+    <string name="mic_listening">در حال گوش دادن...</string>
+    <string name="mic_tap_to_stop">برای توقف و ذخیره لمس کنید</string>
+    <string name="history_title">تاریخچه تبدیل‌ها</string>
+    <string name="history_empty_title">هنوز فایلی تبدیل نشده است</string>
+    <string name="history_empty_desc">میکروفون را لمس کنید یا یک فایل صوتی، ویدیو یا ویس تلگرام وارد کنید.</string>
+    <string name="glossary_title">واژه‌نامه شخصی</string>
+    <string name="glossary_description">کلمات ثابت و تخصصی که باید درست نوشته بشن</string>
+    <string name="glossary_add">افزودن کلمه</string>
+    <string name="ticket_title">تیکت پشتیبانی آنلاین</string>
+    <string name="purchase_title">خرید نسخه کامل</string>
+    <string name="purchase_price">۷۵,۰۰۰ تومان</string>
+    <string name="purchase_bazaar">پرداخت از طریق کافه‌بازار</string>
+    <string name="trial_remaining_prefix">اعتبار رایگان:</string>
+    <string name="full_version_active">نسخه کامل فعال</string>
+</resources>
