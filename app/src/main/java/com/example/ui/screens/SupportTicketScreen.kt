@@ -134,7 +134,7 @@ fun SupportTicketScreen(
                             )
                         }
                         Text(
-                            text = "پیشنهاد اتصال رایگان: Cloudflare Worker به GitHub Issues، Formspree، Supabase یا ربات تلگرام.",
+                            text = "آدرس HTTPS سرور پشتیبانی خود را وارد کنید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = WalkmanTextSecondary
                         )
