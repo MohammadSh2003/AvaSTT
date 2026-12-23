@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.local.TranscriptEntity
 import com.example.data.model.SourceType
@@ -72,6 +73,7 @@ fun TranscriptDetailScreen(
     onReapplyRules: () -> Unit,
     onSaveEdit: (String, String, Boolean) -> Unit,
     onDelete: () -> Unit,
+    bottomPadding: Dp = 24.dp,
     modifier: Modifier = Modifier
 ) {
     val lang = SpeechLanguage.fromCode(transcript.languageCode)
@@ -84,7 +86,7 @@ fun TranscriptDetailScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = bottomPadding + 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {

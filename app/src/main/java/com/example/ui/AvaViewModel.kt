@@ -19,6 +19,8 @@ import com.example.domain.BazaarBillingManager
 import com.example.domain.BazaarPurchaseResult
 import com.example.domain.ExportFormat
 import com.example.domain.MediaFileInspector
+import com.example.domain.ModelDownloadState
+import com.example.domain.OfflineModelPackage
 import com.example.domain.PostProcessConfig
 import com.example.domain.SherpaOnnxModelRegistry
 import com.example.domain.TextPostProcessor
@@ -52,6 +54,10 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = app.repository
     private val preferences = app.preferences
     val exporter = app.exporter
+    val modelManager = app.modelDownloadManager
+
+    val modelPackages: List<OfflineModelPackage> = modelManager.packages
+    val modelStates: StateFlow<Map<String, ModelDownloadState>> = modelManager.states
 
     val userPreferences: StateFlow<UserPreferences> = preferences.preferencesFlow
         .stateIn(
@@ -125,7 +131,42 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun isModelInstalled(language: SpeechLanguage): Boolean {
-        return SherpaOnnxModelRegistry.isModelInstalledLocally(app, language)
+        return modelManager.isLanguageInstalled(language)
+    }
+
+    fun downloadModel(pkg: OfflineModelPackage) {
+        viewModelScope.launch {
+            val result = modelManager.downloadPackage(pkg)
+            result.onSuccess {
+                emitMessage("مدل «${pkg.title}» با موفقیت دانلود و آماده استفاده شد.")
+            }.onFailure { err ->
+                if (err !is kotlinx.coroutines.CancellationException) {
+                    emitMessage(err.localizedMessage ?: "خطا در دانلود مدل.")
+                }
+            }
+        }
+    }
+
+    fun cancelModelDownload(packageId: String) {
+        modelManager.cancelDownload(packageId)
+        emitMessage("دانلود مدل لغو شد.")
+    }
+
+    fun deleteModel(pkg: OfflineModelPackage) {
+        modelManager.deletePackage(pkg)
+        emitMessage("فایل‌های مدل «${pkg.title}» حذف شد.")
+    }
+
+    fun importModelFiles(pkg: OfflineModelPackage, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val result = modelManager.importLocalFiles(pkg, uris)
+            result.onSuccess { count ->
+                emitMessage("$count فایل به پوشه مدل «${pkg.title}» اضافه شد.")
+            }.onFailure { err ->
+                emitMessage("خطا در وارد کردن فایل مدل: ${err.localizedMessage.orEmpty()}")
+            }
+        }
     }
 
     fun toggleRecording() {
@@ -235,7 +276,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val meta = MediaFileInspector.inspect(app, uri)
-            val modelReady = SherpaOnnxModelRegistry.isModelInstalledLocally(app, prefs.selectedLanguage)
+            val modelReady = modelManager.isLanguageInstalled(prefs.selectedLanguage)
 
             val noteText = if (modelReady) {
                 "فایل وارد شد و آماده پردازش توسط مدل محلی ${prefs.selectedLanguage.primaryModelName} است."

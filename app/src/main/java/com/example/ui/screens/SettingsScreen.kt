@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.local.UserPreferences
 import com.example.data.model.HistoryLayoutMode
@@ -71,20 +73,24 @@ fun SettingsScreen(
     prefs: UserPreferences,
     glossaryCount: Int,
     ticketCount: Int,
+    installedModelCount: Int,
+    totalModelCount: Int,
     isModelInstalled: (SpeechLanguage) -> Boolean,
     onSelectLanguage: (SpeechLanguage) -> Unit,
     onLayoutChange: (HistoryLayoutMode) -> Unit,
     onSpellToggle: (Boolean) -> Unit,
     onPunctuationToggle: (Boolean) -> Unit,
     onWordsToDigitsToggle: (Boolean) -> Unit,
+    onOpenModels: () -> Unit,
     onOpenGlossary: () -> Unit,
     onOpenTickets: () -> Unit,
     onPurchaseClick: () -> Unit,
+    bottomContentPadding: Dp = 132.dp,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -173,6 +179,18 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    HorizontalDivider(
+                        color = WalkmanOutlineSubtle,
+                        modifier = Modifier.padding(horizontal = 14.dp)
+                    )
+                    SettingsNavRow(
+                        icon = Icons.Filled.Download,
+                        iconTint = WalkmanCyan,
+                        title = "مدیریت و دانلود مدل‌های آفلاین",
+                        subtitle = "$installedModelCount از $totalModelCount بسته نصب شده است (Shenava / Zipformer / SenseVoice)",
+                        onClick = onOpenModels,
+                        testTag = "open_models_row"
+                    )
                 }
             }
         }

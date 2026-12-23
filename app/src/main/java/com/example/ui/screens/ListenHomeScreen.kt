@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.TranscriptEntity
@@ -90,6 +91,7 @@ fun ListenHomeScreen(
     onOpenArchive: () -> Unit,
     onCreateManualNote: (String, String) -> Unit,
     cardActions: TranscriptCardActions,
+    bottomContentPadding: Dp = 132.dp,
     modifier: Modifier = Modifier
 ) {
     var langMenuOpen by remember { mutableStateOf(false) }
@@ -97,7 +99,7 @@ fun ListenHomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = bottomContentPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

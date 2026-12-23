@@ -433,6 +433,15 @@ fun WalkmanBottomNavBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        WalkmanVoid.copy(alpha = 0.88f),
+                        WalkmanVoid
+                    )
+                )
+            )
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center

@@ -9,12 +9,17 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -29,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,6 +46,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.local.TranscriptEntity
 import com.example.domain.ExportFormat
+import com.example.domain.ModelDownloadState
+import com.example.domain.OfflineModelPackage
 import com.example.ui.AvaViewModel
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.TranscriptCardActions
@@ -48,6 +56,7 @@ import com.example.ui.components.WalkmanBottomNavBar
 import com.example.ui.screens.GlossaryScreen
 import com.example.ui.screens.HistoryArchiveScreen
 import com.example.ui.screens.ListenHomeScreen
+import com.example.ui.screens.ModelManagerScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SupportTicketScreen
 import com.example.ui.screens.TranscriptDetailScreen
@@ -58,6 +67,7 @@ private object Routes {
     const val LISTEN = "listen"
     const val HISTORY = "history"
     const val SETTINGS = "settings"
+    const val MODELS = "models"
     const val GLOSSARY = "glossary"
     const val TICKETS = "tickets"
     const val DETAIL = "detail/{id}"
@@ -68,7 +78,11 @@ private object Routes {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Explicit dark system bar styles keep 3-button nav icons crisp white on midnight navy
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         val sharedAudioUri: Uri? = if (intent?.action == Intent.ACTION_SEND &&
             intent.type?.startsWith("audio/") == true
         ) {
@@ -97,11 +111,17 @@ private fun AvaApp(
     val transcripts by viewModel.transcripts.collectAsStateWithLifecycle()
     val glossaryTerms by viewModel.glossaryTerms.collectAsStateWithLifecycle()
     val tickets by viewModel.tickets.collectAsStateWithLifecycle()
+    val modelStates by viewModel.modelStates.collectAsStateWithLifecycle()
     val recordingState by viewModel.recordingState.collectAsStateWithLifecycle()
     val isSubmittingTicket by viewModel.isSubmittingTicket.collectAsStateWithLifecycle()
 
+    val installedModelCount = remember(modelStates) {
+        viewModel.modelPackages.count { modelStates[it.id] is ModelDownloadState.Installed }
+    }
+
     // Pending export state for Storage Access Framework CreateDocument
     var pendingExport by remember { mutableStateOf<Pair<TranscriptEntity, ExportFormat>?>(null) }
+    var pendingModelImport by remember { mutableStateOf<OfflineModelPackage?>(null) }
 
     val createDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*")
@@ -110,6 +130,16 @@ private fun AvaApp(
         pendingExport = null
         if (uri != null && task != null) {
             viewModel.exportToUri(task.first, task.second, uri)
+        }
+    }
+
+    val openModelFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        val pkg = pendingModelImport
+        pendingModelImport = null
+        if (pkg != null && uris.isNotEmpty()) {
+            viewModel.importModelFiles(pkg, uris)
         }
     }
 
@@ -192,15 +222,27 @@ private fun AvaApp(
     val currentRoute = backStackEntry?.destination?.route ?: Routes.LISTEN
     val showBottomBar = currentRoute in setOf(Routes.LISTEN, Routes.HISTORY, Routes.SETTINGS)
 
+    // Dynamic bottom inset adapts properly to BOTH gesture pills AND classic 3-button nav bars
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val primaryBottomContentPadding = navBarBottom + 98.dp
+
     WalkmanBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(
+                        bottom = if (showBottomBar) navBarBottom + 86.dp else navBarBottom + 12.dp
+                    )
+                )
+            }
         ) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding())
+                    .imePadding()
             ) {
                 NavHost(
                     navController = navController,
@@ -248,7 +290,8 @@ private fun AvaApp(
                                 }
                             },
                             onCreateManualNote = viewModel::saveManualTextTranscript,
-                            cardActions = cardActions
+                            cardActions = cardActions,
+                            bottomContentPadding = primaryBottomContentPadding
                         )
                     }
 
@@ -257,7 +300,8 @@ private fun AvaApp(
                             items = transcripts,
                             layoutMode = prefs.layoutMode,
                             onLayoutChange = viewModel::setLayoutMode,
-                            cardActions = cardActions
+                            cardActions = cardActions,
+                            bottomContentPadding = primaryBottomContentPadding
                         )
                     }
 
@@ -266,15 +310,36 @@ private fun AvaApp(
                             prefs = prefs,
                             glossaryCount = glossaryTerms.size,
                             ticketCount = tickets.size,
+                            installedModelCount = installedModelCount,
+                            totalModelCount = viewModel.modelPackages.size,
                             isModelInstalled = viewModel::isModelInstalled,
                             onSelectLanguage = viewModel::setLanguage,
                             onLayoutChange = viewModel::setLayoutMode,
                             onSpellToggle = viewModel::setSpellCorrection,
                             onPunctuationToggle = viewModel::setPunctuation,
                             onWordsToDigitsToggle = viewModel::setWordsToDigits,
+                            onOpenModels = { navController.navigate(Routes.MODELS) },
                             onOpenGlossary = { navController.navigate(Routes.GLOSSARY) },
                             onOpenTickets = { navController.navigate(Routes.TICKETS) },
-                            onPurchaseClick = viewModel::launchCafeBazaarPurchase
+                            onPurchaseClick = viewModel::launchCafeBazaarPurchase,
+                            bottomContentPadding = primaryBottomContentPadding
+                        )
+                    }
+
+                    composable(Routes.MODELS) {
+                        ModelManagerScreen(
+                            packages = viewModel.modelPackages,
+                            states = modelStates,
+                            activeLanguage = prefs.selectedLanguage,
+                            bottomPadding = navBarBottom,
+                            onBack = { navController.popBackStack() },
+                            onDownload = viewModel::downloadModel,
+                            onCancel = viewModel::cancelModelDownload,
+                            onImportLocal = { pkg ->
+                                pendingModelImport = pkg
+                                openModelFilesLauncher.launch(arrayOf("*/*"))
+                            },
+                            onDelete = viewModel::deleteModel
                         )
                     }
 
@@ -283,7 +348,8 @@ private fun AvaApp(
                             terms = glossaryTerms,
                             onBack = { navController.popBackStack() },
                             onAddTerm = viewModel::addGlossaryTerm,
-                            onDeleteTerm = viewModel::deleteGlossaryTerm
+                            onDeleteTerm = viewModel::deleteGlossaryTerm,
+                            bottomPadding = navBarBottom
                         )
                     }
 
@@ -296,7 +362,8 @@ private fun AvaApp(
                             onSaveWebhook = viewModel::setTicketWebhookUrl,
                             onSubmitTicket = viewModel::submitTicket,
                             onRetryTicket = viewModel::retryTicket,
-                            onDeleteTicket = viewModel::deleteTicket
+                            onDeleteTicket = viewModel::deleteTicket,
+                            bottomPadding = navBarBottom
                         )
                     }
 
@@ -322,7 +389,8 @@ private fun AvaApp(
                                 onDelete = {
                                     viewModel.deleteTranscript(current.id)
                                     navController.popBackStack()
-                                }
+                                },
+                                bottomPadding = navBarBottom
                             )
                         }
                     }

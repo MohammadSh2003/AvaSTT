@@ -23,11 +23,12 @@ data class UserPreferences(
     val wordsToDigitsEnabled: Boolean = true,
     val trialSecondsRemaining: Int = DEFAULT_TRIAL_SECONDS,
     val isPurchased: Boolean = false,
-    val ticketWebhookUrl: String = ""
+    val ticketWebhookUrl: String = DEFAULT_TICKET_WEBHOOK_URL
 ) {
     companion object {
         const val DEFAULT_TRIAL_SECONDS = 15 * 60 // 15 minutes free for new installs
         const val PURCHASE_PRICE_TOMAN = 75_000
+        const val DEFAULT_TICKET_WEBHOOK_URL = "https://formspree.io/f/xkjbpzdr"
     }
 }
 
@@ -45,6 +46,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.avaDataStore.data.map { prefs ->
+        val savedWebhook = prefs[Keys.TICKET_WEBHOOK_URL]
         UserPreferences(
             selectedLanguage = SpeechLanguage.fromCode(
                 prefs[Keys.LANGUAGE] ?: SpeechLanguage.PERSIAN.code
@@ -58,7 +60,11 @@ class PreferencesRepository(private val context: Context) {
             trialSecondsRemaining = (prefs[Keys.TRIAL_SECONDS]
                 ?: UserPreferences.DEFAULT_TRIAL_SECONDS).coerceAtLeast(0),
             isPurchased = prefs[Keys.IS_PURCHASED] ?: false,
-            ticketWebhookUrl = prefs[Keys.TICKET_WEBHOOK_URL] ?: ""
+            ticketWebhookUrl = if (savedWebhook.isNullOrBlank()) {
+                UserPreferences.DEFAULT_TICKET_WEBHOOK_URL
+            } else {
+                savedWebhook
+            }
         )
     }
 

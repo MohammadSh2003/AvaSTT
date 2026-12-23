@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.local.TranscriptEntity
 import com.example.data.model.HistoryLayoutMode
@@ -57,6 +58,7 @@ fun HistoryArchiveScreen(
     layoutMode: HistoryLayoutMode,
     onLayoutChange: (HistoryLayoutMode) -> Unit,
     cardActions: TranscriptCardActions,
+    bottomContentPadding: Dp = 132.dp,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -75,7 +77,7 @@ fun HistoryArchiveScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {

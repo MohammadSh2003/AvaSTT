@@ -49,10 +49,14 @@ class SupportTicketApi {
 
         runCatching {
             val payload = JSONObject().apply {
+                put("_subject", "[آوا - ${ticket.category}] ${ticket.subject}")
                 put("subject", ticket.subject)
                 put("category", ticket.category)
                 put("message", ticket.message)
                 put("contact", ticket.contact)
+                if (ticket.contact.contains("@")) {
+                    put("email", ticket.contact.trim())
+                }
                 put("language", activeLanguage)
                 put("app_version", appVersion)
                 put("device", "${Build.MANUFACTURER} ${Build.MODEL} (API ${Build.VERSION.SDK_INT})")

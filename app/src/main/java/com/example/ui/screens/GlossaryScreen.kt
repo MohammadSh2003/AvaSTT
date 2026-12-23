@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.local.GlossaryTermEntity
 import com.example.ui.components.WalkmanGlassCard
@@ -56,13 +57,14 @@ fun GlossaryScreen(
     onBack: () -> Unit,
     onAddTerm: (canonical: String, wrongVariant: String, note: String) -> Unit,
     onDeleteTerm: (GlossaryTermEntity) -> Unit,
+    bottomPadding: Dp = 24.dp,
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = bottomPadding + 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {

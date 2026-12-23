@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.local.SupportTicketEntity
 import com.example.data.model.TicketCategory
@@ -70,6 +71,7 @@ fun SupportTicketScreen(
     onSubmitTicket: (subject: String, category: TicketCategory, message: String, contact: String) -> Unit,
     onRetryTicket: (SupportTicketEntity) -> Unit,
     onDeleteTicket: (Long) -> Unit,
+    bottomPadding: Dp = 24.dp,
     modifier: Modifier = Modifier
 ) {
     var subject by remember { mutableStateOf("") }
@@ -81,7 +83,7 @@ fun SupportTicketScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = bottomPadding + 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
