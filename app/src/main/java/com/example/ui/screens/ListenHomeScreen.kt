@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -84,6 +85,7 @@ fun ListenHomeScreen(
     prefs: UserPreferences,
     recordingState: RecordingUiState,
     transcripts: List<TranscriptEntity>,
+    processingFileMessage: String? = null,
     onMicClick: () -> Unit,
     onImportFileClick: () -> Unit,
     onSelectLanguage: (SpeechLanguage) -> Unit,
@@ -266,20 +268,20 @@ fun ListenHomeScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (recordingState.isListening) {
-                        "در حال گوش دادن...  ${formatDuration(recordingState.elapsedSeconds)}"
-                    } else {
-                        "آماده تبدیل لوکال گفتار به متن"
+                    text = when {
+                        recordingState.isDecoding -> "در حال تبدیل آفلاین صدا به متن..."
+                        recordingState.isListening -> "در حال گوش دادن...  ${formatDuration(recordingState.elapsedSeconds)}"
+                        else -> "آماده تبدیل لوکال گفتار به متن"
                     },
                     style = MaterialTheme.typography.titleLarge,
                     color = WalkmanTextPrimary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (recordingState.isListening) {
-                        "برای توقف و ذخیره روی میکروفون بزنید"
-                    } else {
-                        "روی میکروفون لمس کنید تا ضبط زنده شروع شود"
+                    text = when {
+                        recordingState.isDecoding -> "مدل محلی در حال پردازش روی پردازنده گوشی است"
+                        recordingState.isListening -> "برای توقف و ذخیره روی میکروفون بزنید"
+                        else -> "روی میکروفون لمس کنید تا ضبط زنده شروع شود"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = WalkmanTextSecondary
@@ -287,25 +289,77 @@ fun ListenHomeScreen(
             }
         }
 
-        // Live Partial Transcript Bubble
+        // Live Partial Transcript Bubble or Decoding Progress
         item {
-            AnimatedVisibility(visible = recordingState.isListening && recordingState.livePartialText.isNotBlank()) {
+            AnimatedVisibility(
+                visible = recordingState.isDecoding ||
+                    (recordingState.isListening && recordingState.livePartialText.isNotBlank())
+            ) {
                 WalkmanGlassCard(
                     accentBorder = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = recordingState.livePartialText,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = WalkmanTextPrimary,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (recordingState.isDecoding) {
+                            CircularProgressIndicator(
+                                color = WalkmanCyan,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text(
+                            text = recordingState.livePartialText.ifBlank { "در حال استخراج متن با مدل آفلاین..." },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = WalkmanTextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Imported File Decoding Banner
+        item {
+            AnimatedVisibility(visible = processingFileMessage != null) {
+                WalkmanGlassCard(
+                    accentBorder = true,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = WalkmanBlue,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = processingFileMessage.orEmpty(),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = WalkmanTextPrimary
+                            )
+                            Text(
+                                text = "پردازش کاملاً آفلاین روی گوشی انجام می‌شود؛ ممکن است چند ثانیه طول بکشد.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WalkmanTextSecondary
+                            )
+                        }
+                    }
                 }
             }
         }
 
         // Primary Import Audio / Video / Telegram Voice Button + Quick Text Editor button
         item {
+            val isBusy = processingFileMessage != null
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -316,12 +370,13 @@ fun ListenHomeScreen(
                         .weight(1f)
                         .height(56.dp)
                         .clip(RoundedCornerShape(20.dp))
+                        .alpha(if (isBusy) 0.65f else 1f)
                         .background(
                             Brush.horizontalGradient(
                                 listOf(WalkmanRoyalBlue, WalkmanPurple, WalkmanPink.copy(alpha = 0.85f))
                             )
                         )
-                        .clickable(onClick = onImportFileClick)
+                        .clickable(enabled = !isBusy, onClick = onImportFileClick)
                         .testTag("import_media_button"),
                     contentAlignment = Alignment.Center
                 ) {

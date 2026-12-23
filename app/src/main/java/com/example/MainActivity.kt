@@ -113,6 +113,7 @@ private fun AvaApp(
     val tickets by viewModel.tickets.collectAsStateWithLifecycle()
     val modelStates by viewModel.modelStates.collectAsStateWithLifecycle()
     val recordingState by viewModel.recordingState.collectAsStateWithLifecycle()
+    val processingFileMessage by viewModel.processingFileMessage.collectAsStateWithLifecycle()
     val isSubmittingTicket by viewModel.isSubmittingTicket.collectAsStateWithLifecycle()
 
     val installedModelCount = remember(modelStates) {
@@ -254,6 +255,7 @@ private fun AvaApp(
                             prefs = prefs,
                             recordingState = recordingState,
                             transcripts = transcripts,
+                            processingFileMessage = processingFileMessage,
                             onMicClick = {
                                 val hasPerm = ContextCompat.checkSelfPermission(
                                     context,

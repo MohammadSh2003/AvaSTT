@@ -22,6 +22,7 @@ import com.example.domain.MediaFileInspector
 import com.example.domain.ModelDownloadState
 import com.example.domain.OfflineModelPackage
 import com.example.domain.PostProcessConfig
+import com.example.domain.SherpaMicSession
 import com.example.domain.SherpaOnnxModelRegistry
 import com.example.domain.TextPostProcessor
 import kotlinx.coroutines.Job
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -42,6 +44,7 @@ import java.util.Locale
 
 data class RecordingUiState(
     val isListening: Boolean = false,
+    val isDecoding: Boolean = false,
     val rmsLevel: Float = 0f,
     val elapsedSeconds: Int = 0,
     val livePartialText: String = "",
@@ -55,6 +58,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = app.preferences
     val exporter = app.exporter
     val modelManager = app.modelDownloadManager
+    private val sherpaEngine = app.sherpaEngine
 
     val modelPackages: List<OfflineModelPackage> = modelManager.packages
     val modelStates: StateFlow<Map<String, ModelDownloadState>> = modelManager.states
@@ -96,10 +100,16 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     private val _isSubmittingTicket = MutableStateFlow(false)
     val isSubmittingTicket: StateFlow<Boolean> = _isSubmittingTicket.asStateFlow()
 
+    private val _processingFileMessage = MutableStateFlow<String?>(null)
+    val processingFileMessage: StateFlow<String?> = _processingFileMessage.asStateFlow()
+
     private val _openTranscriptEvent = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val openTranscriptEvent = _openTranscriptEvent.asSharedFlow()
 
     private var timerJob: Job? = null
+    private var activeSherpaMic: SherpaMicSession? = null
+    @Volatile
+    private var lastMicDurationSeconds: Int = 1
 
     private val speechController = AndroidLocalSpeechController(
         context = application,
@@ -138,6 +148,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val result = modelManager.downloadPackage(pkg)
             result.onSuccess {
+                sherpaEngine.release()
                 emitMessage("مدل «${pkg.title}» با موفقیت دانلود و آماده استفاده شد.")
             }.onFailure { err ->
                 if (err !is kotlinx.coroutines.CancellationException) {
@@ -153,6 +164,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteModel(pkg: OfflineModelPackage) {
+        sherpaEngine.release()
         modelManager.deletePackage(pkg)
         emitMessage("فایل‌های مدل «${pkg.title}» حذف شد.")
     }
@@ -162,6 +174,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val result = modelManager.importLocalFiles(pkg, uris)
             result.onSuccess { count ->
+                sherpaEngine.release()
                 emitMessage("$count فایل به پوشه مدل «${pkg.title}» اضافه شد.")
             }.onFailure { err ->
                 emitMessage("خطا در وارد کردن فایل مدل: ${err.localizedMessage.orEmpty()}")
@@ -170,15 +183,36 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleRecording() {
-        if (_recordingState.value.isListening) {
-            val partial = _recordingState.value.livePartialText
+        val current = _recordingState.value
+        if (current.isDecoding) {
+            emitMessage("در حال تبدیل آفلاین صدا به متن، لطفاً چند لحظه صبر کنید...")
+            return
+        }
+        if (current.isListening) {
+            val sherpaMic = activeSherpaMic
+            if (sherpaMic != null) {
+                lastMicDurationSeconds = current.elapsedSeconds.coerceAtLeast(1)
+                stopTimer()
+                _recordingState.update {
+                    it.copy(
+                        isListening = false,
+                        isDecoding = true,
+                        rmsLevel = 0f
+                    )
+                }
+                sherpaMic.stopAndTranscribe()
+                return
+            }
+
+            val partial = current.livePartialText
             if (partial.isNotBlank()) {
+                lastMicDurationSeconds = current.elapsedSeconds.coerceAtLeast(1)
                 speechController.stopListeningAndWait()
                 // Safety fallback: if recognizer doesn't return onResults quickly
                 viewModelScope.launch {
                     delay(1200)
                     if (_recordingState.value.isListening) {
-                        handleFinalTranscript(partial)
+                        handleFinalTranscript(partial, lastMicDurationSeconds)
                         speechController.stop()
                     }
                 }
@@ -196,13 +230,49 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
             emitMessage("اعتبار ۱۵ دقیقه رایگان شما به پایان رسیده است. از بخش تنظیمات نسخه کامل را فعال کنید.")
             return
         }
+
+        lastMicDurationSeconds = 1
         _recordingState.value = RecordingUiState(isListening = true, rmsLevel = 0.1f)
         startTimer()
-        speechController.start(prefs.selectedLanguage)
+
+        if (modelManager.isLanguageInstalled(prefs.selectedLanguage)) {
+            val session = SherpaMicSession(
+                engine = sherpaEngine,
+                language = prefs.selectedLanguage,
+                onRmsLevel = { level ->
+                    _recordingState.update { state ->
+                        if (state.isListening) state.copy(rmsLevel = level) else state
+                    }
+                },
+                onPartialText = { partial ->
+                    _recordingState.update { state ->
+                        if (state.isListening || state.isDecoding) state.copy(livePartialText = partial) else state
+                    }
+                },
+                onFinalText = { finalText ->
+                    val duration = maxOf(lastMicDurationSeconds, _recordingState.value.elapsedSeconds).coerceAtLeast(1)
+                    activeSherpaMic = null
+                    handleFinalTranscript(finalText, duration)
+                },
+                onError = { error ->
+                    activeSherpaMic = null
+                    stopTimer()
+                    _recordingState.value = RecordingUiState(lastError = error)
+                    emitMessage(error)
+                }
+            )
+            activeSherpaMic = session
+            session.start()
+        } else {
+            activeSherpaMic = null
+            speechController.start(prefs.selectedLanguage)
+        }
     }
 
     fun stopRecording() {
         stopTimer()
+        activeSherpaMic?.cancel()
+        activeSherpaMic = null
         speechController.stop()
         _recordingState.value = RecordingUiState()
     }
@@ -213,7 +283,10 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
             while (_recordingState.value.isListening) {
                 delay(1000)
                 val next = _recordingState.value.elapsedSeconds + 1
-                _recordingState.value = _recordingState.value.copy(elapsedSeconds = next)
+                lastMicDurationSeconds = next
+                _recordingState.update { state ->
+                    if (state.isListening) state.copy(elapsedSeconds = next) else state
+                }
                 val prefs = userPreferences.value
                 if (!prefs.isPurchased && next >= prefs.trialSecondsRemaining) {
                     emitMessage("اعتبار رایگان به پایان رسید.")
@@ -229,8 +302,8 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
         timerJob = null
     }
 
-    private fun handleFinalTranscript(rawText: String) {
-        val duration = _recordingState.value.elapsedSeconds.coerceAtLeast(1)
+    private fun handleFinalTranscript(rawText: String, overrideDurationSeconds: Int? = null) {
+        val duration = (overrideDurationSeconds ?: _recordingState.value.elapsedSeconds).coerceAtLeast(1)
         stopTimer()
         _recordingState.value = RecordingUiState()
 
@@ -268,6 +341,10 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importMediaFile(uri: Uri) {
+        if (_processingFileMessage.value != null) {
+            emitMessage("یک فایل در حال پردازش است، لطفاً صبر کنید.")
+            return
+        }
         viewModelScope.launch {
             val prefs = preferences.preferencesFlow.first()
             if (!prefs.isPurchased && prefs.trialSecondsRemaining <= 0) {
@@ -277,34 +354,80 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
 
             val meta = MediaFileInspector.inspect(app, uri)
             val modelReady = modelManager.isLanguageInstalled(prefs.selectedLanguage)
+            val cleanTitle = meta.displayName.substringBeforeLast('.').ifBlank { meta.displayName }
 
-            val noteText = if (modelReady) {
-                "فایل وارد شد و آماده پردازش توسط مدل محلی ${prefs.selectedLanguage.primaryModelName} است."
+            if (modelReady) {
+                _processingFileMessage.value = "در حال تبدیل آفلاین «${meta.displayName}»..."
+                val decodeResult = try {
+                    sherpaEngine.transcribeMediaUri(uri, prefs.selectedLanguage)
+                } finally {
+                    _processingFileMessage.value = null
+                }
+
+                decodeResult.onSuccess { rawText ->
+                    val trimmed = rawText.trim()
+                    if (trimmed.isEmpty()) {
+                        emitMessage("متنی در فایل «${meta.displayName}» تشخیص داده نشد.")
+                        return@launch
+                    }
+                    val glossary = repository.getGlossaryOnce()
+                    val processed = TextPostProcessor.process(
+                        rawInput = trimmed,
+                        config = PostProcessConfig(
+                            language = prefs.selectedLanguage,
+                            spellCorrection = prefs.spellCorrectionEnabled,
+                            punctuation = prefs.punctuationEnabled,
+                            wordsToDigits = prefs.wordsToDigitsEnabled,
+                            glossaryTerms = glossary
+                        )
+                    )
+                    val entity = TranscriptEntity(
+                        title = cleanTitle,
+                        rawText = trimmed,
+                        processedText = processed,
+                        languageCode = prefs.selectedLanguage.code,
+                        modelName = prefs.selectedLanguage.primaryModelName,
+                        sourceType = meta.sourceType.key,
+                        sourceFileName = meta.displayName,
+                        sourceUri = uri.toString(),
+                        mimeType = meta.mimeType,
+                        durationSeconds = meta.durationSeconds,
+                        fileSizeBytes = meta.fileSizeBytes,
+                        needsModelDecoding = false
+                    )
+                    val id = repository.saveTranscript(entity)
+                    preferences.consumeTrialSeconds(meta.durationSeconds.coerceAtLeast(1))
+                    emitMessage("فایل «${meta.displayName}» با موفقیت به متن تبدیل شد.")
+                    _openTranscriptEvent.tryEmit(id)
+                }.onFailure { err ->
+                    val reason = err.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: "فرمت فایل پشتیبانی نمی‌شود یا فایل خراب است."
+                    emitMessage("خطا در تبدیل فایل: $reason")
+                }
             } else {
-                "فایل با موفقیت شناسایی و در آرشیو ذخیره شد.\n\n" +
-                    "برای تبدیل آفلاین فایل‌های صوتی/ویدیویی و ویس تلگرام به متن، فایل مدل ONNX زبان ${prefs.selectedLanguage.displayNameFa} " +
-                    "(${prefs.selectedLanguage.primaryModelName} — حجم تقریبی ${prefs.selectedLanguage.modelSizeEstimate}) " +
-                    "باید در پوشه models/${prefs.selectedLanguage.code} قرار گیرد یا در بیلد GitHub Actions همراه کتابخانه sherpa-onnx افزوده شود.\n\n" +
-                    "هم‌اکنون می‌توانید این متن را ویرایش کرده یا یادداشت/رونوشت خود را اینجا وارد کنید و از ابزارهای اصلاح املا، نقطه‌گذاری، عدد به رقم، واژه‌نامه شخصی و خروجی TXT/PDF/Word استفاده کنید."
-            }
+                val noteText = "مدل آفلاین زبان ${prefs.selectedLanguage.displayNameFa} " +
+                    "(${prefs.selectedLanguage.primaryModelName}) هنوز روی گوشی دانلود نشده است.\n\n" +
+                    "برای تبدیل خودکار این فایل به متن، از بخش «تنظیمات ← مدیریت مدل‌های آفلاین» مدل زبان موردنظر را دانلود یا وارد کنید.\n\n" +
+                    "هم‌اکنون می‌توانید متن دلخواه خود را اینجا ویرایش کرده و از ابزارهای اصلاح املا، نقطه‌گذاری، عدد به رقم و خروجی TXT/PDF/Word استفاده کنید."
 
-            val entity = TranscriptEntity(
-                title = meta.displayName.substringBeforeLast('.').ifBlank { meta.displayName },
-                rawText = noteText,
-                processedText = noteText,
-                languageCode = prefs.selectedLanguage.code,
-                modelName = prefs.selectedLanguage.primaryModelName,
-                sourceType = meta.sourceType.key,
-                sourceFileName = meta.displayName,
-                sourceUri = uri.toString(),
-                mimeType = meta.mimeType,
-                durationSeconds = meta.durationSeconds,
-                fileSizeBytes = meta.fileSizeBytes,
-                needsModelDecoding = !modelReady
-            )
-            val id = repository.saveTranscript(entity)
-            emitMessage("فایل «${meta.displayName}» به آرشیو اضافه شد.")
-            _openTranscriptEvent.tryEmit(id)
+                val entity = TranscriptEntity(
+                    title = cleanTitle,
+                    rawText = noteText,
+                    processedText = noteText,
+                    languageCode = prefs.selectedLanguage.code,
+                    modelName = prefs.selectedLanguage.primaryModelName,
+                    sourceType = meta.sourceType.key,
+                    sourceFileName = meta.displayName,
+                    sourceUri = uri.toString(),
+                    mimeType = meta.mimeType,
+                    durationSeconds = meta.durationSeconds,
+                    fileSizeBytes = meta.fileSizeBytes,
+                    needsModelDecoding = true
+                )
+                val id = repository.saveTranscript(entity)
+                emitMessage("برای تبدیل آفلاین، ابتدا مدل زبان ${prefs.selectedLanguage.displayNameFa} را دانلود کنید.")
+                _openTranscriptEvent.tryEmit(id)
+            }
         }
     }
 
@@ -529,6 +652,9 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         stopTimer()
+        activeSherpaMic?.cancel()
+        activeSherpaMic = null
         speechController.stop()
+        sherpaEngine.release()
     }
 }

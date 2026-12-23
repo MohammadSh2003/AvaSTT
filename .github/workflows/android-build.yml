@@ -47,6 +47,15 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Download sherpa-onnx Android AAR
+        run: |
+          mkdir -p app/libs
+          if [ ! -f app/libs/sherpa-onnx-2.0.4.aar ]; then
+            curl -fSL --retry 3 -o app/libs/sherpa-onnx-2.0.4.aar \
+              "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar"
+          fi
+          ls -lh app/libs/
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
