@@ -57,7 +57,45 @@ jobs:
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > my-upload-key.jks
+          python3 - <<'EOF'
+          import base64, os, re, sys
+
+          raw = os.environ.get("RELEASE_KEYSTORE_BASE64", "")
+          # Strip BOM, certutil BEGIN/END headers, quotes, and all whitespace
+          raw = raw.lstrip("\ufeff")
+          lines = [
+              ln for ln in raw.splitlines()
+              if not ln.strip().startswith("-----")
+          ]
+          cleaned = re.sub(r"\s+", "", "".join(lines)).strip("\"'")
+
+          if not cleaned:
+              print("::error::RELEASE_KEYSTORE_BASE64 is empty after cleanup.")
+              sys.exit(1)
+
+          if not re.fullmatch(r"[A-Za-z0-9+/=]+", cleaned):
+              print(f"::error::RELEASE_KEYSTORE_BASE64 contains invalid characters (length={len(cleaned)}). Re-encode my-upload-key.jks cleanly using PowerShell or base64.")
+              sys.exit(1)
+
+          # Restore missing '=' padding if trimmed during copy/paste
+          pad = (-len(cleaned)) % 4
+          if pad:
+              cleaned += "=" * pad
+
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception as e:
+              print(f"::error::Failed to decode RELEASE_KEYSTORE_BASE64 ({type(e).__name__}, length={len(cleaned)}). Make sure the full Base64 string was copied without truncation.")
+              sys.exit(1)
+
+          if len(data) < 500:
+              print(f"::error::Decoded keystore is unexpectedly small ({len(data)} bytes). Make sure you encoded the my-upload-key.jks file itself, not its filename or path.")
+              sys.exit(1)
+
+          with open("my-upload-key.jks", "wb") as f:
+              f.write(data)
+          print(f"Decoded my-upload-key.jks successfully ({len(data)} bytes).")
+          EOF
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
