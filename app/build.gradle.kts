@@ -20,6 +20,13 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val bazaarRsaKey = (System.getenv("BAZAAR_RSA_PUBLIC_KEY") ?: "")
+      .replace("\\", "\\\\")
+      .replace("\"", "\\\"")
+      .replace("\r", "")
+      .replace("\n", "")
+    buildConfigField("String", "BAZAAR_RSA_PUBLIC_KEY", "\"$bazaarRsaKey\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -89,6 +96,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+  implementation(libs.poolakey)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)

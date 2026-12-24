@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import androidx.activity.result.ActivityResultRegistry
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AvaApplication
@@ -62,6 +63,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     val exporter = app.exporter
     val modelManager = app.modelDownloadManager
     private val sherpaEngine = app.sherpaEngine
+    private val billingManager = BazaarBillingManager(application)
 
     val modelPackages: List<OfflineModelPackage> = modelManager.packages
     val modelStates: StateFlow<Map<String, ModelDownloadState>> = modelManager.states
@@ -815,12 +817,38 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.deleteTicket(id) }
     }
 
-    // Cafe Bazaar Purchase
-    fun launchCafeBazaarPurchase() {
-        when (val result = BazaarBillingManager.launchPurchaseFlow(app)) {
-            is BazaarPurchaseResult.Launched -> emitMessage(result.message)
-            is BazaarPurchaseResult.BazaarNotInstalled -> emitMessage(result.message)
-            is BazaarPurchaseResult.Error -> emitMessage(result.message)
+    // Cafe Bazaar Purchase (Poolakey 2.3.0)
+    fun connectBillingAndRestore() {
+        billingManager.connectAndRestore(
+            onAlreadyPurchased = {
+                viewModelScope.launch {
+                    val alreadyUnlocked = preferences.preferencesFlow.first().isPurchased
+                    if (!alreadyUnlocked) {
+                        preferences.setPurchased(true)
+                        emitMessage("خرید قبلی شما در کافه‌بازار شناسایی و نسخه کامل فعال شد.")
+                    }
+                }
+            }
+        )
+    }
+
+    fun launchCafeBazaarPurchase(registry: ActivityResultRegistry?) {
+        if (registry == null) {
+            emitMessage("خطا در شروع پنجره پرداخت کافه‌بازار.")
+            return
+        }
+        billingManager.purchaseFullUnlock(registry) { result ->
+            when (result) {
+                is BazaarPurchaseResult.Purchased -> {
+                    viewModelScope.launch {
+                        preferences.setPurchased(true)
+                        emitMessage(result.message)
+                    }
+                }
+                is BazaarPurchaseResult.Launched -> emitMessage(result.message)
+                is BazaarPurchaseResult.BazaarNotInstalled -> emitMessage(result.message)
+                is BazaarPurchaseResult.Error -> emitMessage(result.message)
+            }
         }
     }
 
@@ -835,5 +863,6 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
         activeSherpaMic = null
         speechController.stop()
         sherpaEngine.release()
+        billingManager.disconnect()
     }
 }

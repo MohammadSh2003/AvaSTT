@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -104,6 +105,7 @@ private fun AvaApp(
     viewModel: AvaViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val activityResultRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -174,6 +176,10 @@ private fun AvaApp(
         if (initialSharedUri != null) {
             viewModel.importMediaFile(initialSharedUri)
         }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.connectBillingAndRestore()
     }
 
     LaunchedEffect(Unit) {
@@ -325,7 +331,9 @@ private fun AvaApp(
                             onOpenModels = { navController.navigate(Routes.MODELS) },
                             onOpenGlossary = { navController.navigate(Routes.GLOSSARY) },
                             onOpenTickets = { navController.navigate(Routes.TICKETS) },
-                            onPurchaseClick = viewModel::launchCafeBazaarPurchase,
+                            onPurchaseClick = {
+                                viewModel.launchCafeBazaarPurchase(activityResultRegistry)
+                            },
                             bottomContentPadding = primaryBottomContentPadding
                         )
                     }
