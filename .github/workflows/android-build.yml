@@ -103,22 +103,30 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --tests "com.example.TextPostProcessorTest" --no-daemon --stacktrace
 
-      - name: Build Signed Release APK
+      - name: Build Signed Release AAB and APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Prepare Release APK
+      - name: Prepare Release Artifacts
         run: |
           mkdir -p dist
+          cp app/build/outputs/bundle/release/*.aab dist/AvaSTT-release.aab
           cp app/build/outputs/apk/release/*.apk dist/AvaSTT-release.apk
           ls -lh dist/
 
       - name: Remove temporary release keystore
         if: always()
         run: rm -f my-upload-key.jks
+
+      - name: Upload Release AAB Artifact (for Cafe Bazaar)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AvaSTT-Release-AAB
+          path: dist/AvaSTT-release.aab
+          if-no-files-found: error
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
@@ -131,5 +139,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/AvaSTT-release.apk
+          files: |
+            dist/AvaSTT-release.aab
+            dist/AvaSTT-release.apk
           generate_release_notes: true
