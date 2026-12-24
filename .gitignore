@@ -18,3 +18,5 @@ local.properties
 debug.keystore
 .android-preview/
 app/libs/*.aar
+*.jks
+*.keystore

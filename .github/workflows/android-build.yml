@@ -78,9 +78,56 @@ jobs:
           path: dist/AvaSTT-debug.apk
           if-no-files-found: error
 
+      - name: Check if release signing secrets are configured
+        id: check_release
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode release keystore
+        if: steps.check_release.outputs.ready == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > my-upload-key.jks
+
+      - name: Build Signed Release APK
+        if: steps.check_release.outputs.ready == 'true'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare Release APK
+        if: steps.check_release.outputs.ready == 'true'
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/AvaSTT-release.apk
+          ls -lh dist/
+
+      - name: Remove temporary release keystore
+        if: always() && steps.check_release.outputs.ready == 'true'
+        run: rm -f my-upload-key.jks
+
+      - name: Upload Release APK Artifact
+        if: steps.check_release.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AvaSTT-Release-APK
+          path: dist/AvaSTT-release.apk
+          if-no-files-found: error
+
       - name: Publish GitHub Release on version tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/AvaSTT-debug.apk
+          files: dist/*.apk
           generate_release_notes: true
