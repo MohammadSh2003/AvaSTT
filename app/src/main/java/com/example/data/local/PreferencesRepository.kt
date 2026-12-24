@@ -17,6 +17,7 @@ private val Context.avaDataStore: DataStore<Preferences> by preferencesDataStore
 
 data class UserPreferences(
     val selectedLanguage: SpeechLanguage = SpeechLanguage.PERSIAN,
+    val selectedEnglishModelId: String = DEFAULT_ENGLISH_MODEL_ID,
     val layoutMode: HistoryLayoutMode = HistoryLayoutMode.LIST,
     val spellCorrectionEnabled: Boolean = true,
     val punctuationEnabled: Boolean = true,
@@ -29,6 +30,8 @@ data class UserPreferences(
         const val DEFAULT_TRIAL_SECONDS = 15 * 60 // 15 minutes free for new installs
         const val PURCHASE_PRICE_TOMAN = 75_000
         const val DEFAULT_TICKET_WEBHOOK_URL = "https://formspree.io/f/xkjbpzdr"
+        const val DEFAULT_ENGLISH_MODEL_ID = "zipformer_en"
+        const val PARAKEET_ENGLISH_MODEL_ID = "parakeet_en"
     }
 }
 
@@ -36,6 +39,7 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val LANGUAGE = stringPreferencesKey("language_code")
+        val ENGLISH_MODEL_ID = stringPreferencesKey("selected_english_model_id")
         val LAYOUT_MODE = stringPreferencesKey("history_layout_mode")
         val SPELL_CORRECTION = booleanPreferencesKey("spell_correction_enabled")
         val PUNCTUATION = booleanPreferencesKey("punctuation_enabled")
@@ -51,6 +55,9 @@ class PreferencesRepository(private val context: Context) {
             selectedLanguage = SpeechLanguage.fromCode(
                 prefs[Keys.LANGUAGE] ?: SpeechLanguage.PERSIAN.code
             ),
+            selectedEnglishModelId = prefs[Keys.ENGLISH_MODEL_ID]
+                ?.takeIf { it.isNotBlank() }
+                ?: UserPreferences.DEFAULT_ENGLISH_MODEL_ID,
             layoutMode = HistoryLayoutMode.fromKey(
                 prefs[Keys.LAYOUT_MODE] ?: HistoryLayoutMode.LIST.key
             ),
@@ -70,6 +77,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setLanguage(language: SpeechLanguage) {
         context.avaDataStore.edit { it[Keys.LANGUAGE] = language.code }
+    }
+
+    suspend fun setEnglishModelId(modelId: String) {
+        context.avaDataStore.edit { it[Keys.ENGLISH_MODEL_ID] = modelId }
     }
 
     suspend fun setLayoutMode(mode: HistoryLayoutMode) {

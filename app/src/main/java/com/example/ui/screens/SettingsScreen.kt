@@ -150,13 +150,33 @@ fun SettingsScreen(
                                         color = if (installed) WalkmanSuccess else WalkmanTextMuted
                                     )
                                 }
+                                val displayedModelName = if (lang == SpeechLanguage.ENGLISH &&
+                                    prefs.selectedEnglishModelId == UserPreferences.PARAKEET_ENGLISH_MODEL_ID
+                                ) {
+                                    "NVIDIA Parakeet-TDT 0.6B v2"
+                                } else {
+                                    lang.primaryModelName
+                                }
+                                val displayedSize = if (lang == SpeechLanguage.ENGLISH &&
+                                    prefs.selectedEnglishModelId == UserPreferences.PARAKEET_ENGLISH_MODEL_ID
+                                ) {
+                                    "~631 MB (INT8)"
+                                } else {
+                                    lang.modelSizeEstimate
+                                }
                                 Text(
-                                    text = "${lang.primaryModelName} • ${lang.runtimeEngine} • ${lang.modelSizeEstimate}",
+                                    text = "$displayedModelName • ${lang.runtimeEngine} • $displayedSize",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = WalkmanTextSecondary
                                 )
                                 Text(
-                                    text = "جایگزین: ${lang.altModelName}",
+                                    text = if (lang == SpeechLanguage.ENGLISH &&
+                                        prefs.selectedEnglishModelId == UserPreferences.PARAKEET_ENGLISH_MODEL_ID
+                                    ) {
+                                        "جایگزین: Zipformer Streaming EN (~43 MB)"
+                                    } else {
+                                        "جایگزین: ${lang.altModelName}"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WalkmanTextMuted
                                 )
@@ -187,7 +207,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.Download,
                         iconTint = WalkmanCyan,
                         title = "مدیریت و دانلود مدل‌های آفلاین",
-                        subtitle = "$installedModelCount از $totalModelCount بسته نصب شده است (Shenava / Zipformer / SenseVoice)",
+                        subtitle = "$installedModelCount از $totalModelCount بسته نصب شده است (Shenava / Zipformer / Parakeet-TDT / SenseVoice)",
                         onClick = onOpenModels,
                         testTag = "open_models_row"
                     )

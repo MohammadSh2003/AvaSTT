@@ -209,8 +209,15 @@ fun ListenHomeScreen(
                                 .clip(CircleShape)
                                 .background(WalkmanCyan)
                         )
+                        val pillModelName = if (prefs.selectedLanguage == SpeechLanguage.ENGLISH &&
+                            prefs.selectedEnglishModelId == UserPreferences.PARAKEET_ENGLISH_MODEL_ID
+                        ) {
+                            "NVIDIA Parakeet-TDT"
+                        } else {
+                            prefs.selectedLanguage.primaryModelName
+                        }
                         Text(
-                            text = "${prefs.selectedLanguage.displayNameFa}  •  ${prefs.selectedLanguage.primaryModelName}",
+                            text = "${prefs.selectedLanguage.displayNameFa}  •  $pillModelName",
                             style = MaterialTheme.typography.labelMedium,
                             color = WalkmanTextPrimary,
                             maxLines = 1

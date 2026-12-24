@@ -32,8 +32,8 @@ enum class SpeechLanguage(
         shortBadge = "EN",
         primaryModelName = "Zipformer Streaming EN",
         runtimeEngine = "sherpa-onnx",
-        modelSizeEstimate = "~68 MB (INT8)",
-        altModelName = "SenseVoice Multilingual INT8",
+        modelSizeEstimate = "~43 MB (INT8)",
+        altModelName = "NVIDIA Parakeet-TDT 0.6B v2 (~631 MB)",
         repoUrl = "https://github.com/k2-fsa/sherpa-onnx"
     ),
     CHINESE(

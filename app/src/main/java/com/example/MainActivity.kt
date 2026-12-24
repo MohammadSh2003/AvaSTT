@@ -114,6 +114,7 @@ private fun AvaApp(
     val modelStates by viewModel.modelStates.collectAsStateWithLifecycle()
     val recordingState by viewModel.recordingState.collectAsStateWithLifecycle()
     val processingFileMessage by viewModel.processingFileMessage.collectAsStateWithLifecycle()
+    val retranscribingTranscriptId by viewModel.retranscribingTranscriptId.collectAsStateWithLifecycle()
     val isSubmittingTicket by viewModel.isSubmittingTicket.collectAsStateWithLifecycle()
 
     val installedModelCount = remember(modelStates) {
@@ -215,6 +216,7 @@ private fun AvaApp(
             onCopy = { item -> copyTranscript(item) },
             onShareText = { item -> shareTranscriptText(item) },
             onExport = { item, format -> startExport(item, format) },
+            onRetranscribe = { item -> viewModel.retranscribeTranscript(item) },
             onDelete = { item -> viewModel.deleteTranscript(item.id) }
         )
     }
@@ -333,10 +335,12 @@ private fun AvaApp(
                             packages = viewModel.modelPackages,
                             states = modelStates,
                             activeLanguage = prefs.selectedLanguage,
+                            selectedEnglishModelId = prefs.selectedEnglishModelId,
                             bottomPadding = navBarBottom,
                             onBack = { navController.popBackStack() },
                             onDownload = viewModel::downloadModel,
-                            onCancel = viewModel::cancelModelDownload,
+                            onPause = viewModel::pauseModelDownload,
+                            onSelectEnglishModel = viewModel::setEnglishModelId,
                             onImportLocal = { pkg ->
                                 pendingModelImport = pkg
                                 openModelFilesLauncher.launch(arrayOf("*/*"))
@@ -385,6 +389,8 @@ private fun AvaApp(
                                 onShare = { shareTranscriptText(current) },
                                 onExport = { format -> startExport(current, format) },
                                 onReapplyRules = { viewModel.reapplyPostProcessing(current) },
+                                onRetranscribe = { viewModel.retranscribeTranscript(current) },
+                                isRetranscribing = retranscribingTranscriptId == current.id,
                                 onSaveEdit = { title, body, reapply ->
                                     viewModel.updateTranscriptText(current, title, body, reapply)
                                 },

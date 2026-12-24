@@ -21,10 +21,12 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.local.TranscriptEntity
@@ -71,6 +74,8 @@ fun TranscriptDetailScreen(
     onShare: () -> Unit,
     onExport: (ExportFormat) -> Unit,
     onReapplyRules: () -> Unit,
+    onRetranscribe: () -> Unit,
+    isRetranscribing: Boolean = false,
     onSaveEdit: (String, String, Boolean) -> Unit,
     onDelete: () -> Unit,
     bottomPadding: Dp = 24.dp,
@@ -215,6 +220,46 @@ fun TranscriptDetailScreen(
                     onClick = onReapplyRules,
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+
+        // Re-transcribe with the same model button when original audio/video is available
+        if (!transcript.sourceUri.isNullOrBlank()) {
+            item {
+                OutlinedButton(
+                    onClick = onRetranscribe,
+                    enabled = !isRetranscribing,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("retranscribe_button")
+                ) {
+                    if (isRetranscribing) {
+                        CircularProgressIndicator(
+                            color = WalkmanCyan,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "در حال تبدیل دوباره با ${transcript.modelName}...",
+                            color = WalkmanCyan
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = WalkmanCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "تبدیل دوباره با همین مدل (${transcript.modelName})",
+                            color = WalkmanCyan
+                        )
+                    }
+                }
             }
         }
 

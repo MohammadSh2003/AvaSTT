@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoFile
@@ -67,6 +68,7 @@ data class TranscriptCardActions(
     val onCopy: (TranscriptEntity) -> Unit,
     val onShareText: (TranscriptEntity) -> Unit,
     val onExport: (TranscriptEntity, ExportFormat) -> Unit,
+    val onRetranscribe: (TranscriptEntity) -> Unit = {},
     val onDelete: (TranscriptEntity) -> Unit
 )
 
@@ -339,6 +341,16 @@ private fun TranscriptActionsMenu(
                 actions.onShareText(item)
             }
         )
+        if (!item.sourceUri.isNullOrBlank()) {
+            DropdownMenuItem(
+                text = { Text("تبدیل دوباره با همین مدل") },
+                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null, tint = WalkmanCyan) },
+                onClick = {
+                    onDismiss()
+                    actions.onRetranscribe(item)
+                }
+            )
+        }
         DropdownMenuItem(
             text = { Text("خروجی TXT") },
             leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },

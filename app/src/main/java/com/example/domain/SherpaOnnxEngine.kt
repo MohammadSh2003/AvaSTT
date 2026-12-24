@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.Uri
+import com.example.data.local.UserPreferences
 import com.example.data.model.SpeechLanguage
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -26,7 +27,8 @@ import kotlin.math.sqrt
 /**
  * Real on-device speech-to-text inference powered by k2-fsa sherpa-onnx.
  * Supports:
- *  - Zipformer EN streaming (OnlineRecognizer)
+ *  - Zipformer EN 20M streaming (OnlineRecognizer)
+ *  - NVIDIA Parakeet-TDT 0.6B v2 English (OfflineRecognizer, nemo_transducer)
  *  - Shenava-Koochik v1.5 RNNT Persian (OfflineRecognizer, nemo_transducer)
  *  - SenseVoice Small INT8 Chinese & Japanese (OfflineRecognizer, senseVoice)
  */
@@ -44,33 +46,72 @@ class SherpaOnnxEngine(private val context: Context) {
     @Volatile
     private var cachedOfflineRecognizer: OfflineRecognizer? = null
 
-    fun resolveModelFolder(language: SpeechLanguage): File? {
+    private fun hasCompleteOnnxModel(dir: File): Boolean {
+        if (!dir.exists() || !dir.isDirectory) return false
+        val files = dir.listFiles().orEmpty().filter { it.isFile }
+        val hasPart = files.any { it.name.endsWith(".part") && it.length() > 0L }
+        if (hasPart) return false
+        return files.any { it.extension.equals("onnx", ignoreCase = true) && it.length() > 0L }
+    }
+
+    fun resolveModelFolder(language: SpeechLanguage, preferredModelId: String? = null): File? {
         val modelsRoot = File(context.filesDir, "models")
         val candidates = when (language) {
             SpeechLanguage.PERSIAN -> listOf(File(modelsRoot, "fa"))
-            SpeechLanguage.ENGLISH -> listOf(File(modelsRoot, "en"))
+            SpeechLanguage.ENGLISH -> {
+                val zipDir = File(modelsRoot, "en")
+                val parakeetDir = File(modelsRoot, "en_parakeet")
+                when (preferredModelId) {
+                    UserPreferences.PARAKEET_ENGLISH_MODEL_ID -> listOf(parakeetDir, zipDir)
+                    UserPreferences.DEFAULT_ENGLISH_MODEL_ID -> listOf(zipDir, parakeetDir)
+                    else -> listOf(zipDir, parakeetDir)
+                }
+            }
             SpeechLanguage.CHINESE -> listOf(File(modelsRoot, "cjk"), File(modelsRoot, "zh"))
             SpeechLanguage.JAPANESE -> listOf(File(modelsRoot, "cjk"), File(modelsRoot, "ja"))
         }
-        return candidates.firstOrNull { dir ->
-            dir.exists() && dir.isDirectory &&
-                dir.listFiles().orEmpty().any {
-                    it.isFile && it.extension.equals("onnx", ignoreCase = true) && it.length() > 0
-                }
+        return candidates.firstOrNull { hasCompleteOnnxModel(it) }
+    }
+
+    fun resolveExactModelFolder(language: SpeechLanguage, exactModelId: String?): File? {
+        if (exactModelId.isNullOrBlank()) return resolveModelFolder(language)
+        val modelsRoot = File(context.filesDir, "models")
+        val dir = when (exactModelId) {
+            "shenava_fa" -> File(modelsRoot, "fa")
+            UserPreferences.DEFAULT_ENGLISH_MODEL_ID -> File(modelsRoot, "en")
+            UserPreferences.PARAKEET_ENGLISH_MODEL_ID -> File(modelsRoot, "en_parakeet")
+            "sensevoice_cjk" -> File(modelsRoot, "cjk")
+            else -> return resolveModelFolder(language)
+        }
+        return if (hasCompleteOnnxModel(dir)) dir else null
+    }
+
+    fun resolveModelDisplayName(language: SpeechLanguage, preferredModelId: String? = null): String {
+        val folder = resolveModelFolder(language, preferredModelId)
+        return when (folder?.name) {
+            "en_parakeet" -> "NVIDIA Parakeet-TDT 0.6B v2"
+            "en" -> "Zipformer Streaming EN"
+            "fa" -> "Shenava-Koochik v1.5 (RNNT)"
+            "cjk", "zh", "ja" -> "SenseVoice Small INT8"
+            else -> language.primaryModelName
         }
     }
 
-    fun isStreamingModel(language: SpeechLanguage): Boolean {
-        val dir = resolveModelFolder(language) ?: return false
+    fun isStreamingModel(language: SpeechLanguage, preferredModelId: String? = null): Boolean {
+        val dir = resolveModelFolder(language, preferredModelId) ?: return false
+        if (language != SpeechLanguage.ENGLISH || dir.name != "en") return false
         val files = dir.listFiles().orEmpty()
         val hasEncoder = files.any { it.name.contains("encoder") && it.extension.equals("onnx", true) }
         val hasDecoder = files.any { it.name.contains("decoder") && it.extension.equals("onnx", true) }
         val hasJoiner = files.any { it.name.contains("joiner") && it.extension.equals("onnx", true) }
-        return language == SpeechLanguage.ENGLISH && hasEncoder && hasDecoder && hasJoiner
+        return hasEncoder && hasDecoder && hasJoiner
     }
 
-    private fun getOrCreateOnlineRecognizer(language: SpeechLanguage): OnlineRecognizer = synchronized(engineLock) {
-        val dir = resolveModelFolder(language)
+    private fun getOrCreateOnlineRecognizer(
+        language: SpeechLanguage,
+        preferredModelId: String? = null
+    ): OnlineRecognizer = synchronized(engineLock) {
+        val dir = resolveModelFolder(language, preferredModelId)
             ?: error("مدل آفلاین زبان ${language.displayNameFa} دانلود نشده است.")
         val key = "${language.code}:${dir.absolutePath}"
         cachedOnlineRecognizer?.let { if (cachedOnlineKey == key) return it }
@@ -110,8 +151,11 @@ class SherpaOnnxEngine(private val context: Context) {
         }
     }
 
-    private fun getOrCreateOfflineRecognizer(language: SpeechLanguage): OfflineRecognizer = synchronized(engineLock) {
-        val dir = resolveModelFolder(language)
+    private fun getOrCreateOfflineRecognizer(
+        language: SpeechLanguage,
+        preferredModelId: String? = null
+    ): OfflineRecognizer = synchronized(engineLock) {
+        val dir = resolveModelFolder(language, preferredModelId)
             ?: error("مدل آفلاین زبان ${language.displayNameFa} دانلود نشده است.")
         val key = "${language.code}:${dir.absolutePath}"
         cachedOfflineRecognizer?.let { if (cachedOfflineKey == key) return it }
@@ -130,6 +174,8 @@ class SherpaOnnxEngine(private val context: Context) {
         val encoder = files.firstOrNull { it.name.contains("encoder") && it.extension.equals("onnx", true) }?.absolutePath
         val decoder = files.firstOrNull { it.name.contains("decoder") && it.extension.equals("onnx", true) }?.absolutePath
         val joiner = files.firstOrNull { it.name.contains("joiner") && it.extension.equals("onnx", true) }?.absolutePath
+
+        val isNemoTransducer = language == SpeechLanguage.PERSIAN || dir.name == "en_parakeet"
 
         val modelConfig = when {
             language == SpeechLanguage.CHINESE || language == SpeechLanguage.JAPANESE -> {
@@ -157,7 +203,7 @@ class SherpaOnnxEngine(private val context: Context) {
                     numThreads = 2,
                     debug = false,
                     provider = "cpu",
-                    modelType = if (language == SpeechLanguage.PERSIAN) "nemo_transducer" else ""
+                    modelType = if (isNemoTransducer) "nemo_transducer" else ""
                 )
             }
             singleModel != null -> {
@@ -190,16 +236,16 @@ class SherpaOnnxEngine(private val context: Context) {
     suspend fun transcribeSamples(
         samples: FloatArray,
         language: SpeechLanguage,
-        sampleRate: Int = 16000
+        sampleRate: Int = 16000,
+        preferredModelId: String? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (samples.isEmpty()) error("نمونه صوتی خالی است.")
 
-            if (isStreamingModel(language)) {
-                val recognizer = getOrCreateOnlineRecognizer(language)
+            if (isStreamingModel(language, preferredModelId)) {
+                val recognizer = getOrCreateOnlineRecognizer(language, preferredModelId)
                 val stream = recognizer.createStream("")
                 try {
-                    // Feed in 0.5-second chunks so streaming models stay responsive and accurate
                     val chunkSize = sampleRate / 2
                     var offset = 0
                     while (offset < samples.size) {
@@ -211,7 +257,6 @@ class SherpaOnnxEngine(private val context: Context) {
                         }
                         offset = end
                     }
-                    // Tail padding flushes final tokens cleanly
                     val tailPadding = FloatArray((sampleRate * 0.6).toInt())
                     stream.acceptWaveform(tailPadding, sampleRate)
                     stream.inputFinished()
@@ -223,9 +268,9 @@ class SherpaOnnxEngine(private val context: Context) {
                     stream.release()
                 }
             } else {
-                val recognizer = getOrCreateOfflineRecognizer(language)
-                // Chunk long audio (> 28s) to keep memory safe on mobile CPUs
-                val maxChunkSamples = sampleRate * 28
+                val recognizer = getOrCreateOfflineRecognizer(language, preferredModelId)
+                // Chunk long audio (> 25s) to keep memory safe on mobile CPUs, especially for Parakeet-TDT
+                val maxChunkSamples = sampleRate * 25
                 val parts = mutableListOf<String>()
                 var offset = 0
                 while (offset < samples.size) {
@@ -253,18 +298,22 @@ class SherpaOnnxEngine(private val context: Context) {
 
     suspend fun transcribeMediaUri(
         uri: Uri,
-        language: SpeechLanguage
+        language: SpeechLanguage,
+        preferredModelId: String? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         val samplesResult = AudioDecoder.decodeToMono16k(context, uri)
         samplesResult.fold(
-            onSuccess = { samples -> transcribeSamples(samples, language, 16000) },
+            onSuccess = { samples -> transcribeSamples(samples, language, 16000, preferredModelId) },
             onFailure = { err -> Result.failure(err) }
         )
     }
 
-    fun startOnlineStream(language: SpeechLanguage): Pair<OnlineRecognizer, com.k2fsa.sherpa.onnx.OnlineStream>? {
-        return if (isStreamingModel(language)) {
-            val rec = getOrCreateOnlineRecognizer(language)
+    fun startOnlineStream(
+        language: SpeechLanguage,
+        preferredModelId: String? = null
+    ): Pair<OnlineRecognizer, com.k2fsa.sherpa.onnx.OnlineStream>? {
+        return if (isStreamingModel(language, preferredModelId)) {
+            val rec = getOrCreateOnlineRecognizer(language, preferredModelId)
             val stream = rec.createStream("")
             rec to stream
         } else {
@@ -291,11 +340,13 @@ class SherpaOnnxEngine(private val context: Context) {
 /**
  * Captures real 16kHz mono PCM audio from Android's microphone using AudioRecord,
  * feeding live RMS amplitude to the Walkman orb and either streaming directly to
- * sherpa-onnx OnlineRecognizer or buffering PCM for OfflineRecognizer on stop.
+ * sherpa-onnx OnlineRecognizer (Zipformer EN) or buffering PCM for OfflineRecognizer
+ * (Shenava Persian, NVIDIA Parakeet-TDT English, SenseVoice Chinese/Japanese) on stop.
  */
 class SherpaMicSession(
     private val engine: SherpaOnnxEngine,
     private val language: SpeechLanguage,
+    private val preferredModelId: String? = null,
     private val onRmsLevel: (Float) -> Unit,
     private val onPartialText: (String) -> Unit,
     private val onFinalText: (String) -> Unit,
@@ -335,9 +386,8 @@ class SherpaMicSession(
                     return@Thread
                 }
 
-                // Initialize streaming recognizer explicitly if this language uses a streaming model (e.g., Zipformer EN)
-                if (engine.isStreamingModel(language)) {
-                    onlinePair = engine.startOnlineStream(language)
+                if (engine.isStreamingModel(language, preferredModelId)) {
+                    onlinePair = engine.startOnlineStream(language, preferredModelId)
                 }
                 audioRecord.startRecording()
 
@@ -376,7 +426,6 @@ class SherpaMicSession(
 
                 if (isCancelled.get()) return@Thread
 
-                // Finish & decode
                 onRmsLevel(0f)
                 if (onlinePair != null) {
                     val (rec, stream) = onlinePair
@@ -406,7 +455,7 @@ class SherpaMicSession(
                         }
                         onPartialText("در حال تبدیل آفلاین صدا به متن...")
                         val result = kotlinx.coroutines.runBlocking {
-                            engine.transcribeSamples(merged, language, sampleRate)
+                            engine.transcribeSamples(merged, language, sampleRate, preferredModelId)
                         }
                         if (!isCancelled.get()) {
                             result.onSuccess { text ->

@@ -20,11 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,10 +67,12 @@ fun ModelManagerScreen(
     packages: List<OfflineModelPackage>,
     states: Map<String, ModelDownloadState>,
     activeLanguage: SpeechLanguage,
+    selectedEnglishModelId: String,
     bottomPadding: Dp,
     onBack: () -> Unit,
     onDownload: (OfflineModelPackage) -> Unit,
-    onCancel: (String) -> Unit,
+    onPause: (String) -> Unit,
+    onSelectEnglishModel: (String) -> Unit,
     onImportLocal: (OfflineModelPackage) -> Unit,
     onDelete: (OfflineModelPackage) -> Unit,
     modifier: Modifier = Modifier
@@ -142,7 +145,7 @@ fun ModelManagerScreen(
                             color = WalkmanTextPrimary
                         )
                         Text(
-                            text = "فضای اشغال‌شده: ${formatBytesMb(totalInstalledBytes)} • همه روی حافظه داخلی اپ ذخیره می‌شوند.",
+                            text = "فضای اشغال‌شده: ${formatBytesMb(totalInstalledBytes)} • همه دانلودها قابلیت توقف و ادامه دارند.",
                             style = MaterialTheme.typography.bodySmall,
                             color = WalkmanTextSecondary
                         )
@@ -154,19 +157,25 @@ fun ModelManagerScreen(
         // Downloadable Model Cards
         items(packages, key = { it.id }) { pkg ->
             val state = states[pkg.id] ?: ModelDownloadState.NotInstalled
-            val isActivePkg = activeLanguage in pkg.supportedLanguages
+            val isEnglishPkg = pkg.supportedLanguages == listOf(SpeechLanguage.ENGLISH)
+            val isSelectedEnglish = isEnglishPkg && pkg.id == selectedEnglishModelId
+            val isActivePkg = activeLanguage in pkg.supportedLanguages && (!isEnglishPkg || isSelectedEnglish)
+
             ModelPackageCard(
                 pkg = pkg,
                 state = state,
                 isActive = isActivePkg,
+                isEnglishVariant = isEnglishPkg,
+                isSelectedEnglish = isSelectedEnglish,
+                onSelectEnglish = { onSelectEnglishModel(pkg.id) },
                 onDownload = { onDownload(pkg) },
-                onCancel = { onCancel(pkg.id) },
+                onPause = { onPause(pkg.id) },
                 onImportLocal = { onImportLocal(pkg) },
                 onDelete = { onDelete(pkg) }
             )
         }
 
-        // Honest Comparison Card: NVIDIA Parakeet / FastConformer vs Selected Mobile Models
+        // Model Comparison Card
         item {
             WalkmanGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -184,15 +193,16 @@ fun ModelManagerScreen(
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            text = "درباره مدل‌های NVIDIA (Parakeet / FastConformer)",
+                            text = "راهنمای انتخاب مدل انگلیسی و فارسی",
                             style = MaterialTheme.typography.titleSmall,
                             color = WalkmanTextPrimary
                         )
                     }
                     Text(
-                        text = "• فارسی (Shenava): خودش از معماری FastConformer انویدیا استفاده می‌کند و مخصوص فارسی بهینه شده (~115 MB).\n" +
-                            "• انگلیسی (Parakeet vs Zipformer): مدل NVIDIA Parakeet-TDT دقت فوق‌العاده‌ای دارد اما نسخه INT8 آن حدود 450 تا 650 مگابایت است؛ برای گوشی، Zipformer EN 20M (~26 MB) بسیار سبک‌تر و سریع‌تر است.\n" +
-                            "• چینی و ژاپنی: مدل‌های NVIDIA تمرکزشان روی زبان‌های اروپایی است؛ بنابراین SenseVoice Small INT8 (~228 MB) با یک دانلود هر دو زبان را با کیفیت بالا پوشش می‌دهد.",
+                        text = "• فارسی (Shenava): مبتنی بر FastConformer انویدیا، بهینه‌شده برای زبان فارسی (~146 MB).\n" +
+                            "• انگلیسی سبک (Zipformer EN 20M): فقط ~43 MB، بسیار سریع با نمایش کلمه‌به‌کلمه زنده.\n" +
+                            "• انگلیسی دقیق (NVIDIA Parakeet-TDT 0.6B v2): حدود ~631 MB با دقت عالی، حروف بزرگ و نقطه‌گذاری خودکار؛ روی گوشی‌های میان‌رده و قوی عالی کار می‌کند.\n" +
+                            "• چینی و ژاپنی: SenseVoice Small INT8 (~226 MB) با یک دانلود هر دو زبان را پوشش می‌دهد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = WalkmanTextSecondary
                     )
@@ -207,8 +217,11 @@ private fun ModelPackageCard(
     pkg: OfflineModelPackage,
     state: ModelDownloadState,
     isActive: Boolean,
+    isEnglishVariant: Boolean,
+    isSelectedEnglish: Boolean,
+    onSelectEnglish: () -> Unit,
     onDownload: () -> Unit,
-    onCancel: () -> Unit,
+    onPause: () -> Unit,
     onImportLocal: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -238,9 +251,21 @@ private fun ModelPackageCard(
                                 color = WalkmanBlue.copy(alpha = 0.2f)
                             ) {
                                 Text(
-                                    text = "زبان فعال",
+                                    text = "مدل فعال",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WalkmanBlue,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else if (isSelectedEnglish) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = WalkmanPurple.copy(alpha = 0.24f)
+                            ) {
+                                Text(
+                                    text = "پیش‌فرض انگلیسی",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WalkmanCyan,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -285,6 +310,19 @@ private fun ModelPackageCard(
                             }
                         }
                     }
+                    is ModelDownloadState.Paused -> {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = WalkmanPink.copy(alpha = 0.18f)
+                        ) {
+                            Text(
+                                text = "متوقف‌شده",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WalkmanPink,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     else -> Unit
                 }
             }
@@ -295,55 +333,84 @@ private fun ModelPackageCard(
                 color = WalkmanTextSecondary
             )
 
-            // Progress Bar while Downloading
-            AnimatedVisibility(visible = state is ModelDownloadState.Downloading) {
-                if (state is ModelDownloadState.Downloading) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LinearProgressIndicator(
-                            progress = { state.progress },
-                            color = WalkmanBlue,
-                            trackColor = WalkmanPurple.copy(alpha = 0.25f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
+            // Progress Bar while Downloading or Paused
+            AnimatedVisibility(visible = state is ModelDownloadState.Downloading || state is ModelDownloadState.Paused) {
+                val progress = when (state) {
+                    is ModelDownloadState.Downloading -> state.progress
+                    is ModelDownloadState.Paused -> state.progress
+                    else -> 0f
+                }
+                val downloadedBytes = when (state) {
+                    is ModelDownloadState.Downloading -> state.downloadedBytes
+                    is ModelDownloadState.Paused -> state.downloadedBytes
+                    else -> 0L
+                }
+                val totalBytes = when (state) {
+                    is ModelDownloadState.Downloading -> state.totalBytes
+                    is ModelDownloadState.Paused -> state.totalBytes
+                    else -> 0L
+                }
+                val currentFile = when (state) {
+                    is ModelDownloadState.Downloading -> state.currentFile
+                    is ModelDownloadState.Paused -> state.currentFile
+                    else -> ""
+                }
+                val isPaused = state is ModelDownloadState.Paused
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        color = if (isPaused) WalkmanPink else WalkmanBlue,
+                        trackColor = WalkmanPurple.copy(alpha = 0.25f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isPaused) "ذخیره‌شده تا این لحظه: $currentFile" else "در حال دریافت: $currentFile",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WalkmanTextMuted,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "در حال دریافت: ${state.currentFile}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WalkmanTextMuted,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "${(state.progress * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WalkmanCyan,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        if (state.totalBytes > 0L) {
-                            Text(
-                                text = "${formatBytesMb(state.downloadedBytes)} / ${formatBytesMb(state.totalBytes)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WalkmanTextSecondary
-                            )
-                        }
+                        Text(
+                            text = "${(progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isPaused) WalkmanPink else WalkmanCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (totalBytes > 0L) {
+                        Text(
+                            text = "${formatBytesMb(downloadedBytes)} / ${formatBytesMb(totalBytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WalkmanTextSecondary
+                        )
                     }
                 }
             }
 
             // Error Message
             if (state is ModelDownloadState.Error) {
-                Text(
-                    text = state.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = WalkmanError
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WalkmanError
+                    )
+                    if (state.downloadedBytes > 0L) {
+                        Text(
+                            text = "${formatBytesMb(state.downloadedBytes)} ذخیره شده است؛ با زدن ادامه از همین‌جا پیگیری می‌شود.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WalkmanCyan
+                        )
+                    }
+                }
             }
 
             // Installed Info
@@ -364,28 +431,68 @@ private fun ModelPackageCard(
                 when (state) {
                     is ModelDownloadState.Downloading -> {
                         OutlinedButton(
-                            onClick = onCancel,
+                            onClick = onPause,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .testTag("pause_model_${pkg.id}")
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("لغو دانلود", color = WalkmanError)
+                            Text("توقف موقت", color = WalkmanCyan)
+                        }
+                    }
+                    is ModelDownloadState.Paused -> {
+                        Button(
+                            onClick = onDownload,
+                            colors = ButtonDefaults.buttonColors(containerColor = WalkmanPurple),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("resume_model_${pkg.id}")
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ادامه دانلود", color = Color.White)
+                        }
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier.testTag("reset_model_${pkg.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "حذف فایل ناقص",
+                                tint = WalkmanError
+                            )
                         }
                     }
                     is ModelDownloadState.Installed -> {
-                        OutlinedButton(
-                            onClick = onImportLocal,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                        ) {
-                            Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("بروزرسانی فایل")
+                        if (isEnglishVariant && !isSelectedEnglish) {
+                            Button(
+                                onClick = onSelectEnglish,
+                                colors = ButtonDefaults.buttonColors(containerColor = WalkmanPurple),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("select_model_${pkg.id}")
+                            ) {
+                                Text("انتخاب به‌عنوان فعال", color = Color.White)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onImportLocal,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("بروزرسانی فایل")
+                            }
                         }
                         IconButton(
                             onClick = onDelete,
@@ -399,6 +506,7 @@ private fun ModelPackageCard(
                         }
                     }
                     else -> {
+                        val hasPartial = state is ModelDownloadState.Error && state.downloadedBytes > 0L
                         Button(
                             onClick = onDownload,
                             colors = ButtonDefaults.buttonColors(containerColor = WalkmanPurple),
@@ -408,9 +516,14 @@ private fun ModelPackageCard(
                                 .height(48.dp)
                                 .testTag("download_model_${pkg.id}")
                         ) {
-                            Icon(Icons.Filled.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(
+                                if (hasPartial) Icons.Filled.PlayArrow else Icons.Filled.Download,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("دانلود مستقیم", color = Color.White)
+                            Text(if (hasPartial) "ادامه دانلود" else "دانلود مستقیم", color = Color.White)
                         }
                         OutlinedButton(
                             onClick = onImportLocal,
