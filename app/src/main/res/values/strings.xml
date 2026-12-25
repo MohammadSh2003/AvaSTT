@@ -18,7 +18,7 @@
     <string name="ticket_title">تیکت پشتیبانی آنلاین</string>
     <string name="purchase_title">خرید نسخه کامل</string>
     <string name="purchase_price">۷۵,۰۰۰ تومان</string>
-    <string name="purchase_bazaar">پرداخت از طریق کافه‌بازار</string>
+    <string name="purchase_store">پرداخت درون‌برنامه‌ای</string>
     <string name="trial_remaining_prefix">اعتبار رایگان:</string>
     <string name="full_version_active">نسخه کامل فعال</string>
 </resources>

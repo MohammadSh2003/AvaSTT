@@ -8,6 +8,11 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val targetStore = ((findProperty("targetStore") as String?) ?: "github").trim().lowercase()
+require(targetStore in setOf("github", "bazaar", "myket")) {
+  "Unsupported targetStore='$targetStore'. Expected one of: github, bazaar, myket."
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
@@ -21,12 +26,33 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    val bazaarRsaKey = (System.getenv("BAZAAR_RSA_PUBLIC_KEY") ?: "")
+    val storeRsaKeyRaw = when (targetStore) {
+      "bazaar" -> System.getenv("BAZAAR_RSA_PUBLIC_KEY") ?: ""
+      "myket" -> System.getenv("MYKET_RSA_PUBLIC_KEY") ?: ""
+      else -> ""
+    }
+    val storeRsaKey = storeRsaKeyRaw
       .replace("\\", "\\\\")
       .replace("\"", "\\\"")
       .replace("\r", "")
       .replace("\n", "")
-    buildConfigField("String", "BAZAAR_RSA_PUBLIC_KEY", "\"$bazaarRsaKey\"")
+    val storeDisplayName = when (targetStore) {
+      "bazaar" -> "کافه‌بازار"
+      "myket" -> "مایکت"
+      else -> ""
+    }
+    val billingEnabled = targetStore != "github"
+
+    buildConfigField("String", "TARGET_STORE", "\"$targetStore\"")
+    buildConfigField("boolean", "BILLING_ENABLED", billingEnabled.toString())
+    buildConfigField("String", "STORE_DISPLAY_NAME", "\"$storeDisplayName\"")
+    buildConfigField("String", "STORE_RSA_PUBLIC_KEY", "\"$storeRsaKey\"")
+
+    if (targetStore == "myket") {
+      manifestPlaceholders["marketApplicationId"] = "ir.mservices.market"
+      manifestPlaceholders["marketBindAddress"] = "ir.mservices.market.InAppBillingService.BIND"
+      manifestPlaceholders["marketPermission"] = "ir.mservices.market.BILLING"
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -75,6 +101,16 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  sourceSets {
+    getByName("main") {
+      val storeSrcDir = when (targetStore) {
+        "bazaar" -> "src/storeBazaar/java"
+        "myket" -> "src/storeMyket/java"
+        else -> "src/storeGithub/java"
+      }
+      kotlin.directories.add(storeSrcDir)
+    }
+  }
   packaging {
     jniLibs {
       useLegacyPackaging = true
@@ -96,7 +132,10 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(files("libs/sherpa-onnx-2.0.4.aar"))
-  implementation(libs.poolakey)
+  when (targetStore) {
+    "bazaar" -> implementation(libs.poolakey)
+    "myket" -> implementation(libs.myket.billing)
+  }
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)

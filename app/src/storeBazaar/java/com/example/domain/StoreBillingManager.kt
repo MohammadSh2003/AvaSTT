@@ -1,6 +1,8 @@
 package com.example.domain
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.result.ActivityResultRegistry
@@ -12,27 +14,17 @@ import ir.cafebazaar.poolakey.config.PaymentConfiguration
 import ir.cafebazaar.poolakey.config.SecurityCheck
 import ir.cafebazaar.poolakey.request.PurchaseRequest
 
-sealed interface BazaarPurchaseResult {
-    data class Launched(val message: String) : BazaarPurchaseResult
-    data class Purchased(val message: String) : BazaarPurchaseResult
-    data class BazaarNotInstalled(val message: String) : BazaarPurchaseResult
-    data class Error(val message: String) : BazaarPurchaseResult
-}
-
 /**
- * Real Cafe Bazaar in-app billing integration powered by Poolakey 2.3.0.
- *
- * The RSA public key is injected at build time via BuildConfig.BAZAAR_RSA_PUBLIC_KEY
- * (configured via the BAZAAR_RSA_PUBLIC_KEY GitHub Secret / CI environment variable)
- * so no key material is committed to the public repository.
+ * Cafe Bazaar in-app billing implementation powered by Poolakey 2.3.0.
+ * Included ONLY when building with -PtargetStore=bazaar.
  */
-class BazaarBillingManager(private val context: Context) {
+class StoreBillingManager(private val context: Context) {
 
     private var payment: Payment? = null
     private var connection: Connection? = null
 
     private fun getOrCreatePayment(): Payment? {
-        val rsaKey = BuildConfig.BAZAAR_RSA_PUBLIC_KEY.trim()
+        val rsaKey = BuildConfig.STORE_RSA_PUBLIC_KEY.trim()
         if (rsaKey.isEmpty()) return null
         return payment ?: Payment(
             context = context.applicationContext,
@@ -44,12 +36,8 @@ class BazaarBillingManager(private val context: Context) {
 
     private fun isConnected(): Boolean = connection?.getState() == ConnectionState.Connected
 
-    fun isConfigured(): Boolean = BuildConfig.BAZAAR_RSA_PUBLIC_KEY.isNotBlank()
+    fun isConfigured(): Boolean = BuildConfig.STORE_RSA_PUBLIC_KEY.isNotBlank()
 
-    /**
-     * Connects to Cafe Bazaar billing and checks whether the user already owns SKU_FULL_UNLOCK
-     * (handles reinstalls and device changes automatically).
-     */
     fun connectAndRestore(
         onAlreadyPurchased: () -> Unit,
         onError: ((String) -> Unit)? = null
@@ -80,7 +68,9 @@ class BazaarBillingManager(private val context: Context) {
     ) {
         client.getPurchasedProducts {
             querySucceed { purchasedList ->
-                val ownsFullUnlock = purchasedList.any { it.productId == SKU_FULL_UNLOCK }
+                val ownsFullUnlock = purchasedList.any {
+                    it.productId == StoreBillingConstants.SKU_FULL_UNLOCK
+                }
                 if (ownsFullUnlock) {
                     onAlreadyPurchased()
                 }
@@ -91,16 +81,19 @@ class BazaarBillingManager(private val context: Context) {
         }
     }
 
-    /**
-     * Starts the Poolakey non-consumable purchase flow for SKU_FULL_UNLOCK (75,000 Toman).
-     */
     fun purchaseFullUnlock(
-        registry: ActivityResultRegistry,
-        onResult: (BazaarPurchaseResult) -> Unit
+        activity: Activity?,
+        registry: ActivityResultRegistry?,
+        onResult: (StorePurchaseResult) -> Unit
     ) {
+        if (registry == null) {
+            onResult(StorePurchaseResult.Error("خطا در شروع پنجره پرداخت کافه‌بازار."))
+            return
+        }
+
         if (!isCafeBazaarInstalled(context)) {
             onResult(
-                BazaarPurchaseResult.BazaarNotInstalled(
+                StorePurchaseResult.StoreNotInstalled(
                     "اپلیکیشن کافه‌بازار روی این دستگاه نصب نیست. برای خرید نسخه کامل (۷۵,۰۰۰ تومان)، ابتدا کافه‌بازار را نصب کنید."
                 )
             )
@@ -110,7 +103,7 @@ class BazaarBillingManager(private val context: Context) {
         val client = getOrCreatePayment()
         if (client == null) {
             onResult(
-                BazaarPurchaseResult.Error(
+                StorePurchaseResult.Error(
                     "کلید عمومی پرداخت کافه‌بازار در این بیلد تنظیم نشده است. لطفاً مقدار BAZAAR_RSA_PUBLIC_KEY را در GitHub Secrets ثبت کنید."
                 )
             )
@@ -126,7 +119,7 @@ class BazaarBillingManager(private val context: Context) {
                 }
                 connectionFailed { throwable ->
                     onResult(
-                        BazaarPurchaseResult.Error(
+                        StorePurchaseResult.Error(
                             "اتصال به سرویس پرداخت کافه‌بازار برقرار نشد: ${throwable.localizedMessage.orEmpty()}"
                         )
                     )
@@ -141,10 +134,10 @@ class BazaarBillingManager(private val context: Context) {
     private fun launchPoolakeyPurchase(
         client: Payment,
         registry: ActivityResultRegistry,
-        onResult: (BazaarPurchaseResult) -> Unit
+        onResult: (StorePurchaseResult) -> Unit
     ) {
         val request = PurchaseRequest(
-            productId = SKU_FULL_UNLOCK,
+            productId = StoreBillingConstants.SKU_FULL_UNLOCK,
             payload = ""
         )
         client.purchaseProduct(
@@ -156,36 +149,38 @@ class BazaarBillingManager(private val context: Context) {
             }
             failedToBeginFlow { throwable ->
                 onResult(
-                    BazaarPurchaseResult.Error(
+                    StorePurchaseResult.Error(
                         "خطا در شروع خرید کافه‌بازار: ${throwable.localizedMessage.orEmpty()}"
                     )
                 )
             }
             purchaseSucceed { purchaseInfo ->
-                if (purchaseInfo.productId == SKU_FULL_UNLOCK) {
+                if (purchaseInfo.productId == StoreBillingConstants.SKU_FULL_UNLOCK) {
                     onResult(
-                        BazaarPurchaseResult.Purchased(
+                        StorePurchaseResult.Purchased(
                             "خرید با موفقیت انجام شد و نسخه کامل آوا به‌صورت دائمی فعال شد."
                         )
                     )
                 } else {
                     onResult(
-                        BazaarPurchaseResult.Error("محصول خریداری‌شده با شناسه نسخه کامل مطابقت ندارد.")
+                        StorePurchaseResult.Error("محصول خریداری‌شده با شناسه نسخه کامل مطابقت ندارد.")
                     )
                 }
             }
             purchaseCanceled {
-                onResult(BazaarPurchaseResult.Error("خرید لغو شد."))
+                onResult(StorePurchaseResult.Error("خرید لغو شد."))
             }
             purchaseFailed { throwable ->
                 onResult(
-                    BazaarPurchaseResult.Error(
+                    StorePurchaseResult.Error(
                         "پرداخت انجام نشد: ${throwable.localizedMessage.orEmpty()}"
                     )
                 )
             }
         }
     }
+
+    fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean = false
 
     fun disconnect() {
         try {
@@ -197,9 +192,7 @@ class BazaarBillingManager(private val context: Context) {
     }
 
     companion object {
-        const val BAZAAR_PACKAGE = "com.farsitel.bazaar"
-        const val SKU_FULL_UNLOCK = "ava_stt_full_unlock"
-        const val PRICE_TOMAN = 75_000
+        private const val BAZAAR_PACKAGE = "com.farsitel.bazaar"
 
         fun isCafeBazaarInstalled(context: Context): Boolean {
             return try {

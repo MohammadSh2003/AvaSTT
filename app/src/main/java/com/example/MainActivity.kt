@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +79,9 @@ private object Routes {
 }
 
 class MainActivity : ComponentActivity() {
+
+    private var billingResultHandler: ((Int, Int, Intent?) -> Boolean)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Explicit dark system bar styles keep 3-button nav icons crisp white on midnight navy
@@ -93,18 +98,34 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AvaTheme {
-                AvaApp(initialSharedUri = sharedAudioUri)
+                AvaApp(
+                    initialSharedUri = sharedAudioUri,
+                    onRegisterBillingResultHandler = { handler ->
+                        billingResultHandler = handler
+                    }
+                )
             }
         }
+    }
+
+    @Deprecated("Required for legacy in-app billing SDK callbacks such as Myket IabHelper")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (billingResultHandler?.invoke(requestCode, resultCode, data) == true) {
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 }
 
 @Composable
 private fun AvaApp(
     initialSharedUri: Uri?,
+    onRegisterBillingResultHandler: (((Int, Int, Intent?) -> Boolean)?) -> Unit,
     viewModel: AvaViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val activityResultRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -176,6 +197,11 @@ private fun AvaApp(
         if (initialSharedUri != null) {
             viewModel.importMediaFile(initialSharedUri)
         }
+    }
+
+    DisposableEffect(viewModel) {
+        onRegisterBillingResultHandler(viewModel::handleBillingActivityResult)
+        onDispose { onRegisterBillingResultHandler(null) }
     }
 
     LaunchedEffect(Unit) {
@@ -332,7 +358,7 @@ private fun AvaApp(
                             onOpenGlossary = { navController.navigate(Routes.GLOSSARY) },
                             onOpenTickets = { navController.navigate(Routes.TICKETS) },
                             onPurchaseClick = {
-                                viewModel.launchCafeBazaarPurchase(activityResultRegistry)
+                                viewModel.launchStorePurchase(activity, activityResultRegistry)
                             },
                             bottomContentPadding = primaryBottomContentPadding
                         )

@@ -1,11 +1,14 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.result.ActivityResultRegistry
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AvaApplication
+import com.example.BuildConfig
 import com.example.data.local.GlossaryTermEntity
 import com.example.data.local.SupportTicketEntity
 import com.example.data.local.TranscriptEntity
@@ -16,12 +19,12 @@ import com.example.data.model.SpeechLanguage
 import com.example.data.model.TicketCategory
 import com.example.data.remote.TicketSubmitResult
 import com.example.domain.AndroidLocalSpeechController
-import com.example.domain.BazaarBillingManager
-import com.example.domain.BazaarPurchaseResult
 import com.example.domain.ExportFormat
 import com.example.domain.MediaFileInspector
 import com.example.domain.ModelDownloadState
 import com.example.domain.OfflineModelPackage
+import com.example.domain.StoreBillingManager
+import com.example.domain.StorePurchaseResult
 import com.example.domain.PostProcessConfig
 import com.example.domain.SherpaMicSession
 import com.example.domain.SherpaOnnxModelRegistry
@@ -63,7 +66,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     val exporter = app.exporter
     val modelManager = app.modelDownloadManager
     private val sherpaEngine = app.sherpaEngine
-    private val billingManager = BazaarBillingManager(application)
+    private val billingManager = StoreBillingManager(application)
 
     val modelPackages: List<OfflineModelPackage> = modelManager.packages
     val modelStates: StateFlow<Map<String, ModelDownloadState>> = modelManager.states
@@ -144,6 +147,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     fun hasTrialAccess(): Boolean {
+        if (!BuildConfig.BILLING_ENABLED) return true
         val prefs = userPreferences.value
         return prefs.isPurchased || prefs.trialSecondsRemaining > 0
     }
@@ -266,7 +270,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startRecording() {
         val prefs = userPreferences.value
-        if (!prefs.isPurchased && prefs.trialSecondsRemaining <= 0) {
+        if (BuildConfig.BILLING_ENABLED && !prefs.isPurchased && prefs.trialSecondsRemaining <= 0) {
             emitMessage("اعتبار ۱۵ دقیقه رایگان شما به پایان رسیده است. از بخش تنظیمات نسخه کامل را فعال کنید.")
             return
         }
@@ -329,7 +333,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
                     if (state.isListening) state.copy(elapsedSeconds = next) else state
                 }
                 val prefs = userPreferences.value
-                if (!prefs.isPurchased && next >= prefs.trialSecondsRemaining) {
+                if (BuildConfig.BILLING_ENABLED && !prefs.isPurchased && next >= prefs.trialSecondsRemaining) {
                     emitMessage("اعتبار رایگان به پایان رسید.")
                     toggleRecording()
                     break
@@ -452,7 +456,7 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             val prefs = preferences.preferencesFlow.first()
-            if (!prefs.isPurchased && prefs.trialSecondsRemaining <= 0) {
+            if (BuildConfig.BILLING_ENABLED && !prefs.isPurchased && prefs.trialSecondsRemaining <= 0) {
                 emitMessage("اعتبار ۱۵ دقیقه رایگان تمام شده است. لطفاً نسخه کامل را تهیه کنید.")
                 return@launch
             }
@@ -817,39 +821,42 @@ class AvaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.deleteTicket(id) }
     }
 
-    // Cafe Bazaar Purchase (Poolakey 2.3.0)
+    // Store In-App Billing (github = none, bazaar = Poolakey, myket = IabHelper)
     fun connectBillingAndRestore() {
+        if (!BuildConfig.BILLING_ENABLED) return
         billingManager.connectAndRestore(
             onAlreadyPurchased = {
                 viewModelScope.launch {
                     val alreadyUnlocked = preferences.preferencesFlow.first().isPurchased
                     if (!alreadyUnlocked) {
                         preferences.setPurchased(true)
-                        emitMessage("خرید قبلی شما در کافه‌بازار شناسایی و نسخه کامل فعال شد.")
+                        val storeName = BuildConfig.STORE_DISPLAY_NAME
+                        emitMessage("خرید قبلی شما در $storeName شناسایی و نسخه کامل فعال شد.")
                     }
                 }
             }
         )
     }
 
-    fun launchCafeBazaarPurchase(registry: ActivityResultRegistry?) {
-        if (registry == null) {
-            emitMessage("خطا در شروع پنجره پرداخت کافه‌بازار.")
-            return
-        }
-        billingManager.purchaseFullUnlock(registry) { result ->
+    fun launchStorePurchase(activity: Activity?, registry: ActivityResultRegistry?) {
+        if (!BuildConfig.BILLING_ENABLED) return
+        billingManager.purchaseFullUnlock(activity, registry) { result ->
             when (result) {
-                is BazaarPurchaseResult.Purchased -> {
+                is StorePurchaseResult.Purchased -> {
                     viewModelScope.launch {
                         preferences.setPurchased(true)
                         emitMessage(result.message)
                     }
                 }
-                is BazaarPurchaseResult.Launched -> emitMessage(result.message)
-                is BazaarPurchaseResult.BazaarNotInstalled -> emitMessage(result.message)
-                is BazaarPurchaseResult.Error -> emitMessage(result.message)
+                is StorePurchaseResult.Launched -> emitMessage(result.message)
+                is StorePurchaseResult.StoreNotInstalled -> emitMessage(result.message)
+                is StorePurchaseResult.Error -> emitMessage(result.message)
             }
         }
+    }
+
+    fun handleBillingActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        return billingManager.handleActivityResult(requestCode, resultCode, data)
     }
 
     fun emitMessage(msg: String) {

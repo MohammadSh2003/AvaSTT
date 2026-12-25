@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -334,88 +335,91 @@ fun SettingsScreen(
             }
         }
 
-        // Purchase Full Version via Cafe Bazaar — directly BELOW the Ticket option
-        item {
-            WalkmanGlassCard(
-                accentBorder = true,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
+        // Purchase Full Version — hidden in open-source GitHub build, branded per store otherwise
+        if (BuildConfig.BILLING_ENABLED) {
+            val storeName = BuildConfig.STORE_DISPLAY_NAME
+            item {
+                WalkmanGlassCard(
+                    accentBorder = true,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.linearGradient(listOf(WalkmanBlue, WalkmanPurple, WalkmanPink))
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.WorkspacePremium,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "خرید برنامه",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = WalkmanTextPrimary
+                                )
+                                Text(
+                                    text = if (prefs.isPurchased) {
+                                        "نسخه کامل برای شما فعال است"
+                                    } else {
+                                        "اعتبار رایگان باقی‌مانده: ${formatDuration(prefs.trialSecondsRemaining)} از ۱۵:۰۰"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (prefs.isPurchased) WalkmanSuccess else WalkmanCyan
+                                )
+                            }
+                            Text(
+                                text = "۷۵,۰۰۰ تومان",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = WalkmanPink
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "کاربران جدید ۱۵ دقیقه تبدیل گفتار به متن رایگان دارند. با خرید یک‌باره و دائمی از $storeName، محدودیت زمانی حذف می‌شود.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WalkmanTextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Button(
+                            onClick = onPurchaseClick,
+                            enabled = !prefs.isPurchased,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WalkmanSuccess,
+                                contentColor = Color(0xFF041A12)
+                            ),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Brush.linearGradient(listOf(WalkmanBlue, WalkmanPurple, WalkmanPink))
-                                ),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("purchase_store_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.WorkspacePremium,
+                                imageVector = Icons.Filled.ShoppingBag,
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (prefs.isPurchased) "خریداری شده" else "خرید از $storeName — ۷۵,۰۰۰ تومان",
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "خرید برنامه",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = WalkmanTextPrimary
-                            )
-                            Text(
-                                text = if (prefs.isPurchased) {
-                                    "نسخه کامل برای شما فعال است"
-                                } else {
-                                    "اعتبار رایگان باقی‌مانده: ${formatDuration(prefs.trialSecondsRemaining)} از ۱۵:۰۰"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (prefs.isPurchased) WalkmanSuccess else WalkmanCyan
-                            )
-                        }
-                        Text(
-                            text = "۷۵,۰۰۰ تومان",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = WalkmanPink
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "کاربران جدید ۱۵ دقیقه تبدیل گفتار به متن رایگان دارند. با خرید یک‌باره و دائمی از کافه‌بازار، محدودیت زمانی حذف می‌شود.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WalkmanTextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Button(
-                        onClick = onPurchaseClick,
-                        enabled = !prefs.isPurchased,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = WalkmanSuccess,
-                            contentColor = Color(0xFF041A12)
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("purchase_bazaar_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ShoppingBag,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (prefs.isPurchased) "خریداری شده" else "خرید از کافه‌بازار — ۷۵,۰۰۰ تومان",
-                            fontWeight = FontWeight.Bold
-                        )
                     }
                 }
             }

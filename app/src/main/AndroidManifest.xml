@@ -9,7 +9,6 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
-        <package android:name="com.farsitel.bazaar" />
     </queries>
 
     <application

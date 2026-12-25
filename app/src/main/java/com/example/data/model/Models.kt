@@ -109,6 +109,6 @@ enum class TicketStatus(val key: String, val labelFa: String) {
 enum class TicketCategory(val key: String, val labelFa: String) {
     BUG("bug", "گزارش خطا"),
     MODEL("model", "کیفیت مدل صوتی"),
-    PURCHASE("purchase", "مشکل خرید / بازار"),
+    PURCHASE("purchase", "مشکل خرید / پرداخت"),
     FEATURE("feature", "پیشنهاد ویژگی")
 }

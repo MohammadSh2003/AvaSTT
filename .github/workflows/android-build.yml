@@ -1,4 +1,4 @@
-name: Build Ava STT Release APK
+name: Build Ava STT Release (GitHub, Bazaar, Myket)
 
 on:
   push:
@@ -61,7 +61,6 @@ jobs:
           import base64, os, re, sys
 
           raw = os.environ.get("RELEASE_KEYSTORE_BASE64", "")
-          # Strip BOM, certutil BEGIN/END headers, quotes, and all whitespace
           raw = raw.lstrip("\ufeff")
           lines = [
               ln for ln in raw.splitlines()
@@ -77,7 +76,6 @@ jobs:
               print(f"::error::RELEASE_KEYSTORE_BASE64 contains invalid characters (length={len(cleaned)}). Re-encode my-upload-key.jks cleanly using PowerShell or base64.")
               sys.exit(1)
 
-          # Restore missing '=' padding if trimmed during copy/paste
           pad = (-len(cleaned)) % 4
           if pad:
               cleaned += "=" * pad
@@ -100,10 +98,21 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --tests "com.example.TextPostProcessorTest" --no-daemon --stacktrace
+      - name: Run unit tests (store-free GitHub target)
+        run: ./gradlew :app:testDebugUnitTest --tests "com.example.TextPostProcessorTest" -PtargetStore=github --no-daemon --stacktrace
 
-      - name: Build Signed Release AAB and APK
+      - name: Build GitHub Free Open-Source Release APK (no store SDKs)
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p dist/github
+          ./gradlew :app:assembleRelease -PtargetStore=github --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/*.apk dist/github/AvaSTT-github-free.apk
+          ls -lh dist/github/
+
+      - name: Build Cafe Bazaar Release AAB and APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -113,38 +122,61 @@ jobs:
           if [ -z "$BAZAAR_RSA_PUBLIC_KEY" ]; then
             echo "::warning::BAZAAR_RSA_PUBLIC_KEY secret is not set; Cafe Bazaar billing verification will be disabled in this build."
           fi
-          ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
+          mkdir -p dist/bazaar
+          ./gradlew :app:bundleRelease :app:assembleRelease -PtargetStore=bazaar --no-daemon --stacktrace
+          cp app/build/outputs/bundle/release/*.aab dist/bazaar/AvaSTT-bazaar.aab
+          cp app/build/outputs/apk/release/*.apk dist/bazaar/AvaSTT-bazaar.apk
+          ls -lh dist/bazaar/
 
-      - name: Prepare Release Artifacts
+      - name: Build Myket Release AAB and APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          MYKET_RSA_PUBLIC_KEY: ${{ secrets.MYKET_RSA_PUBLIC_KEY }}
         run: |
-          mkdir -p dist
-          cp app/build/outputs/bundle/release/*.aab dist/AvaSTT-release.aab
-          cp app/build/outputs/apk/release/*.apk dist/AvaSTT-release.apk
-          ls -lh dist/
+          if [ -z "$MYKET_RSA_PUBLIC_KEY" ]; then
+            echo "::warning::MYKET_RSA_PUBLIC_KEY secret is not set; Myket billing verification will be disabled in this build."
+          fi
+          mkdir -p dist/myket
+          ./gradlew :app:bundleRelease :app:assembleRelease -PtargetStore=myket --no-daemon --stacktrace
+          cp app/build/outputs/bundle/release/*.aab dist/myket/AvaSTT-myket.aab
+          cp app/build/outputs/apk/release/*.apk dist/myket/AvaSTT-myket.apk
+          ls -lh dist/myket/
 
       - name: Remove temporary release keystore
         if: always()
         run: rm -f my-upload-key.jks
 
-      - name: Upload Release AAB Artifact (for Cafe Bazaar)
+      - name: Upload GitHub Free APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AvaSTT-Release-AAB
-          path: dist/AvaSTT-release.aab
+          name: AvaSTT-GitHub-Free-APK
+          path: dist/github/AvaSTT-github-free.apk
           if-no-files-found: error
 
-      - name: Upload Release APK Artifact
+      - name: Upload Cafe Bazaar Release Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AvaSTT-Release-APK
-          path: dist/AvaSTT-release.apk
+          name: AvaSTT-Bazaar-Release
+          path: |
+            dist/bazaar/AvaSTT-bazaar.aab
+            dist/bazaar/AvaSTT-bazaar.apk
           if-no-files-found: error
 
-      - name: Publish GitHub Release on version tag
+      - name: Upload Myket Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AvaSTT-Myket-Release
+          path: |
+            dist/myket/AvaSTT-myket.aab
+            dist/myket/AvaSTT-myket.apk
+          if-no-files-found: error
+
+      - name: Publish clean store-free APK on GitHub Release (version tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/AvaSTT-release.aab
-            dist/AvaSTT-release.apk
+            dist/github/AvaSTT-github-free.apk
           generate_release_notes: true

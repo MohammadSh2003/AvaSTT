@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.BuildConfig
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -133,17 +134,18 @@ fun ListenHomeScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Remaining trial badge
+                    // Remaining trial badge (store builds) or open-source badge (GitHub build)
+                    val isUnlocked = !BuildConfig.BILLING_ENABLED || prefs.isPurchased
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (prefs.isPurchased) {
+                        color = if (isUnlocked) {
                             WalkmanSuccess.copy(alpha = 0.16f)
                         } else {
                             WalkmanPurple.copy(alpha = 0.22f)
                         },
                         modifier = Modifier.border(
                             1.dp,
-                            if (prefs.isPurchased) WalkmanSuccess.copy(alpha = 0.5f)
+                            if (isUnlocked) WalkmanSuccess.copy(alpha = 0.5f)
                             else WalkmanPurple.copy(alpha = 0.4f),
                             RoundedCornerShape(16.dp)
                         )
@@ -156,11 +158,15 @@ fun ListenHomeScreen(
                             Icon(
                                 imageVector = Icons.Filled.WorkspacePremium,
                                 contentDescription = null,
-                                tint = if (prefs.isPurchased) WalkmanSuccess else WalkmanCyan,
+                                tint = if (isUnlocked) WalkmanSuccess else WalkmanCyan,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = formatRemainingTrial(prefs.trialSecondsRemaining, prefs.isPurchased),
+                                text = if (!BuildConfig.BILLING_ENABLED) {
+                                    "رایگان و متن‌باز"
+                                } else {
+                                    formatRemainingTrial(prefs.trialSecondsRemaining, prefs.isPurchased)
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WalkmanTextPrimary
                             )
